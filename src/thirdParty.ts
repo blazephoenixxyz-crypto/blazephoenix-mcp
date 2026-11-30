@@ -4,7 +4,8 @@
 // build or simulation calls this file, and nothing here changes a quote or the Phoenix Check.
 //
 // What leaves this server: Proof of Stock receives the chain and the token address; StockGuard
-// receives nothing of the caller's (the whole public board is read and filtered here). Never a
+// receives no token address (the whole public board is read and filtered here). Both see the IP
+// address of the machine running this server, as any HTTP request shows it. Never a
 // wallet, an amount, a side, an RPC URL or a key. The request carries one header, a User-Agent
 // naming BlazePhoenix (USER_AGENT, nothing about the caller), and no body.
 // A provider that fails, answers anything but 200 with JSON of the expected form, or does not
@@ -13,7 +14,7 @@
 
 import { STOCKGUARD_ROLE, STOCKGUARD_SOURCE, THIRD_PARTY_LABEL, THIRD_PARTY_NOTE, tokenText } from './text.js';
 
-type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ status: number; text(): Promise<string> }>;
+type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string>; redirect: 'error' }) => Promise<{ status: number; text(): Promise<string> }>;
 
 /** The only header sent to either provider. The version is kept equal to package.json by the tests. */
 export const USER_AGENT = 'BlazePhoenix/1.5.0 (mcp)';
@@ -95,8 +96,10 @@ async function getJson(url: string, o: ThirdPartyOptions): Promise<unknown> {
   try {
     return await Promise.race([
       (async () => {
-        const res = await f(url, { signal: ctl.signal, headers: { 'user-agent': USER_AGENT } });
-        if (res.status !== 200) throw new Error(`status ${res.status}`);
+        // A redirect is refused, not followed: the answer comes from the exact URL asked or not at all.
+        const res = await f(url, { signal: ctl.signal, headers: { 'user-agent': USER_AGENT }, redirect: 'error' });
+        // A refused answer is not read: abort so its body is released, not left open.
+        if (res.status !== 200) { ctl.abort(); throw new Error(`status ${res.status}`); }
         return JSON.parse(await res.text()) as unknown;
       })(),
       late,
@@ -120,6 +123,8 @@ export async function proofOfStockIssuer(input: ThirdPartyInput, o: ThirdPartyOp
     if (!isObj(b)) return unavailable;
     const checkedAt = text(b.checked_at);
     if (b.listed === true) {
+      // A listing counts only for the token asked: the answer must name the same chain and address.
+      if (b.chain !== c.chain || typeof b.address !== 'string' || b.address.toLowerCase() !== input.address.toLowerCase()) return unavailable;
       const symbol = text(b.symbol);
       return {
         ...base, chain: c.chain, status: 'listed',

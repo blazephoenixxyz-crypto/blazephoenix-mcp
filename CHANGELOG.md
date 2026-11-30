@@ -9,8 +9,9 @@
   and `premiumBps` as StockGuard computes it. Every signal carries the label "Third-party data source"
   and the note that these services are run by their own teams, not by BlazePhoenix. A service that
   fails or does not answer within 4 s reads `unavailable`, for its own signal only; nothing is
-  cached. Proof of Stock receives the chain and the token address; StockGuard receives nothing of
-  yours (the public board is read and filtered locally). `get_quote`, `build_swap` and
+  cached. Proof of Stock receives the chain and the token address; StockGuard receives no token
+  address (the public board is read and filtered locally); both see the IP address of the machine
+  running this server and the BlazePhoenix User-Agent. `get_quote`, `build_swap` and
   `simulate_swap` never call them: their answers are byte-identical whatever the services do.
 - Tests: `scripts/test-thirdparty.mjs` (golden parity fixture shared across repos, failures,
   timeout, no cache, composition, and over stdio with a fetch preload: byte-identical quotes, no

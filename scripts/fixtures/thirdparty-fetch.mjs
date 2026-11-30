@@ -1,4 +1,4 @@
-// Test preload for scripts/test-thirdparty.mjs (node --import <this file's URL>). It stands in for
+// Test preload for scripts/test-thirdparty.mjs (imported before the server, from node -e). It stands in for
 // the two third-party hosts and nothing else: loopback passes to the real fetch (viem reaches the
 // fake RPC node through the global fetch) and any other host is refused, so the server under test
 // can never reach the network. The mode is read from the file named by BP_TP_MODE_FILE on every
@@ -32,6 +32,7 @@ globalThis.fetch = async (input, init) => {
       url,
       initKeys: Object.keys(init ?? {}).sort(),
       headers: init?.headers ?? null,
+      redirect: init?.redirect ?? null,
       method: init?.method ?? null,
       body: init?.body ?? null,
       inputIsString: typeof input === 'string',

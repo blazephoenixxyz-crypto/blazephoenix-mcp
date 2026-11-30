@@ -65,6 +65,7 @@ export const THIRD_PARTY_TOOL_DESCRIPTION =
   + "Chain): whether the address is on the issuer's list (Coinbase on Base, Robinhood on Robinhood Chain) or imitates a listed "
   + `token; issuer.status listed | not_listed | impostor. StockGuard (Base): a ${STOCKGUARD_ROLE}; in StockGuard's words, `
   + `"${STOCKGUARD_SOURCE}"; nav.status ok | stale | market_closed | no_nav, navUsd and dexUsd in USD per token, premiumBps as `
-  + 'StockGuard computes it. Proof of Stock receives the chain and the token address; StockGuard receives nothing of yours (the '
-  + 'whole public board is read); never a wallet, an amount, a side, an RPC URL or a key. A service that fails or does not answer '
+  + 'StockGuard computes it. Proof of Stock receives the chain and the token address; StockGuard receives no token address (the '
+  + 'whole public board is read); both see the IP address of the machine running this server and the BlazePhoenix User-Agent; '
+  + 'never a wallet, an amount, a side, an RPC URL or a key. A service that fails or does not answer '
   + `within 4 s reads unavailable, for that signal only. Every signal carries a label and this note: ${THIRD_PARTY_NOTE}`;
