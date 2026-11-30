@@ -23,7 +23,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const server = join(here, '..', 'dist', 'server.js');
 const preload = pathToFileURL(join(here, 'fixtures', 'thirdparty-fetch.mjs')).href;
 const golden = JSON.parse(readFileSync(join(here, 'fixtures', 'thirdparty-golden.json'), 'utf8'));
-const tp = await import(join(here, '..', 'dist', 'thirdParty.js'));
+const raw = await import(join(here, '..', 'dist', 'thirdParty.js'));
+// The contract is that these never reject; a rejection is reported as a result (and fails every
+// shape check) instead of crashing the suite before its summary.
+const guard = (f) => (...a) => f(...a).catch((e) => ({ threw: String(e?.message ?? e), issuer: {}, nav: {} }));
+const tp = { stockGuardNav: guard(raw.stockGuardNav), proofOfStockIssuer: guard(raw.proofOfStockIssuer), thirdPartySignals: guard(raw.thirdPartySignals) };
 const { THIRD_PARTY_TOOL_DESCRIPTION } = await import(join(here, '..', 'dist', 'text.js'));
 
 let passed = 0;
@@ -185,11 +189,15 @@ console.log('no cache');
   check('tp cache: a failure is not remembered (503 then 200 reads unavailable then ok, two requests)',
     a.status === 'unavailable' && b.status === 'ok' && calls.length === 2, JSON.stringify([a.status, b.status, calls.length]));
   const saved = globalThis.fetch;
-  const seen = [];
-  globalThis.fetch = fake({ status: 200, body: boardOk }, seen);
+  const seenA = [];
+  const seenB = [];
   try {
-    const d = await tp.stockGuardNav({ chainId: 8453, address: AAPL });
-    check('tp cache: the default fetch is the global one, read at call time', d.status === 'ok' && seen.length === 1, JSON.stringify([d.status, seen.length]));
+    globalThis.fetch = fake({ status: 200, body: boardOk }, seenA);
+    const d1 = await tp.stockGuardNav({ chainId: 8453, address: AAPL });
+    globalThis.fetch = fake({ status: 503, body: { error: 'x' } }, seenB);
+    const d2 = await tp.stockGuardNav({ chainId: 8453, address: AAPL });
+    check('tp cache: the default fetch is the global one, read at call time (swapped between two calls)',
+      d1.status === 'ok' && d2.status === 'unavailable' && seenA.length === 1 && seenB.length === 1, JSON.stringify([d1.status, d2.status, seenA.length, seenB.length]));
   } finally { globalThis.fetch = saved; }
 }
 
