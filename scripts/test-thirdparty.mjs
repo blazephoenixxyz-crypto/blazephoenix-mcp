@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { encodeAbiParameters, encodeFunctionResult, decodeFunctionData } from 'viem';
 import { QUOTER_ABI } from '@blazephoenix/sdk';
@@ -22,7 +23,8 @@ import { QUOTER_ABI } from '@blazephoenix/sdk';
 const here = dirname(fileURLToPath(import.meta.url));
 const server = join(here, '..', 'dist', 'server.js');
 const preload = pathToFileURL(join(here, 'fixtures', 'thirdparty-fetch.mjs')).href;
-const golden = JSON.parse(readFileSync(join(here, 'fixtures', 'thirdparty-golden.json'), 'utf8'));
+const goldenRaw = readFileSync(join(here, 'fixtures', 'thirdparty-golden.json'));
+const golden = JSON.parse(goldenRaw.toString('utf8'));
 const raw = await import(pathToFileURL(join(here, '..', 'dist', 'thirdParty.js')).href);
 // The contract is that these never reject; a rejection is reported as a result (and fails every
 // shape check) instead of crashing the suite before its summary.
@@ -108,6 +110,12 @@ await runCases('Proof of Stock', golden.proofofstock.cases, tp.proofOfStockIssue
 check('tp golden label and note: every signal carries the fixture label and note verbatim',
   results.length > 0 && results.every((r) => r.label === common.label && r.note === common.note),
   JSON.stringify(results.find((r) => r.label !== common.label || r.note !== common.note)));
+// The same sha256 is pinned in the SDK (scripts/test.ts) and the Hermes plugin (tests/test_thirdparty.py):
+// the fixture changes in the SDK first and is copied byte for byte.
+check('tp golden fixture sha256: byte-identical to the SDK and Hermes copies',
+  createHash('sha256').update(goldenRaw).digest('hex') === '2724349184f562b89f314bd1a87c6af99a54c3462064d27e8ed640ae0b757531'
+    && golden.stockguard.cases.length === 16 && golden.proofofstock.cases.length === 15,
+  createHash('sha256').update(goldenRaw).digest('hex'));
 {
   const keys = new Set(results.flatMap((r) => scanKeys(r)));
   const hit = common.forbiddenOutputKeys.filter((k) => keys.has(k));

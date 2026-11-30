@@ -122,9 +122,9 @@ export async function proofOfStockIssuer(input: ThirdPartyInput, o: ThirdPartyOp
     const b = await getJson(`https://proofofstock.com/verify?chain=${c.chain}&address=${input.address.toLowerCase()}`, o);
     if (!isObj(b)) return unavailable;
     const checkedAt = text(b.checked_at);
+    // Any verdict counts only for the token asked: the answer must name the same chain and address.
+    if (b.chain !== c.chain || typeof b.address !== 'string' || b.address.toLowerCase() !== input.address.toLowerCase()) return unavailable;
     if (b.listed === true) {
-      // A listing counts only for the token asked: the answer must name the same chain and address.
-      if (b.chain !== c.chain || typeof b.address !== 'string' || b.address.toLowerCase() !== input.address.toLowerCase()) return unavailable;
       const symbol = text(b.symbol);
       return {
         ...base, chain: c.chain, status: 'listed',

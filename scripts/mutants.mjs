@@ -178,6 +178,9 @@ const TPM = [
   ['TPM-39', S, 'const [quote, ex] = await Promise.all(', "if (req) throw new Error('mutant');\n        const [quote, ex] = await Promise.all(", 'tp stdio byte-identical: get_quote answers'],
   // A get_quote that fails after the stdio loop (its 15th call): the quote-sends-nothing row must not pass vacuously.
   ['TPM-40', S, 'const { exact, ...req } = a;', "const g = globalThis as { nq?: number }; g.nq = (g.nq ?? 0) + 1; if (g.nq > 14) throw new Error('mutant');\n        const { exact, ...req } = a;", 'tp stdio quote sends nothing'],
+  // The identity check guards every verdict, not only a listing; the fixture is pinned by sha256 in all three repos.
+  ['TPM-41', P, '    if (b.chain !== c.chain || ', '    if (b.listed === true) if (b.chain !== c.chain || ', 'tp golden Proof of Stock: every fixture case'],
+  ['TPM-42', 'scripts/fixtures/thirdparty-golden.json', '"generated": "2026-11-30"', '"generated": "2026-11-31"', 'tp golden fixture sha256'],
   ['TPM-29', S, "address: address.describe('the token address to check (0x address)')", "address: z.string().describe('the token address to check (0x address)')", 'tp stdio tools: a malformed address'],
 ];
 
