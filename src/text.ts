@@ -50,3 +50,21 @@ export const stringify = (v: unknown) =>
     if (k === 'reason') return tokenText(x, 200);
     return visibleText(x);
   }, 2);
+
+// Optional third-party signals (third_party_signals): extra checks run by independent teams,
+// read apart from the quote. The label and the note travel with every signal; the StockGuard
+// phrases are StockGuard's own description of what its web API is.
+export const THIRD_PARTY_LABEL = 'Third-party service';
+export const THIRD_PARTY_NOTE =
+  'Third-party services are run by their own teams, not by BlazePhoenix. BlazePhoenix is not responsible for their data, availability or results.';
+export const STOCKGUARD_ROLE = 'read-only NAV reference (shows the gap, no advice)';
+export const STOCKGUARD_SOURCE = 'the web API, not our on-chain breaker';
+export const THIRD_PARTY_TOOL_DESCRIPTION =
+  'Optional extra checks on a token address by two independent teams, read apart from every other tool: get_quote, build_swap '
+  + 'and simulate_swap never call them, and no answer here changes a quote or the Phoenix Check. Proof of Stock (Base, Robinhood '
+  + "Chain): whether the address is on the issuer's list (Coinbase on Base, Robinhood on Robinhood Chain) or imitates a listed "
+  + `token; issuer.status listed | not_listed | impostor. StockGuard (Base): a ${STOCKGUARD_ROLE}; in StockGuard's words, `
+  + `"${STOCKGUARD_SOURCE}"; nav.status ok | stale | market_closed | no_nav, navUsd and dexUsd in USD per token, premiumBps as `
+  + 'StockGuard computes it. Proof of Stock receives the chain and the token address; StockGuard receives nothing of yours (the '
+  + 'whole public board is read); never a wallet, an amount, a side, an RPC URL or a key. A service that fails or does not answer '
+  + `within 4 s reads unavailable, for that signal only. Every signal carries a label and this note: ${THIRD_PARTY_NOTE}`;
