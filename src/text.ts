@@ -54,7 +54,7 @@ export const stringify = (v: unknown) =>
 // Optional third-party signals (third_party_signals): extra checks run by independent teams,
 // read apart from the quote. The label and the note travel with every signal; the StockGuard
 // phrases are StockGuard's own description of what its web API is.
-export const THIRD_PARTY_LABEL = 'Third-party service';
+export const THIRD_PARTY_LABEL = 'Third-party data source';
 export const THIRD_PARTY_NOTE =
   'Third-party services are run by their own teams, not by BlazePhoenix. BlazePhoenix is not responsible for their data, availability or results.';
 export const STOCKGUARD_ROLE = 'read-only NAV reference (shows the gap, no advice)';
