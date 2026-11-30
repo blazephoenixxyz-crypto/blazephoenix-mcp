@@ -422,11 +422,12 @@ check('tp stdio byte-identical: get_quote answers, get_quote exact too (both ok:
 {
   setMode('ok');
   const before = logLines().length;
+  notOk = undefined;   // a quote that fails here would make "no request" vacuous
   await quotes();
   const b = await call('build_swap', { ...quoteArgs, recipient: ME });
   await call('get_token_info', { chain: 'base', token: WETH });
   check('tp stdio quote sends nothing: get_quote, get_quote exact, build_swap and get_token_info make no third-party request',
-    !b.isError && logLines().length === before, `${before} -> ${logLines().length} ${b.text.slice(0, 120)}`);
+    !notOk && !b.isError && logLines().length === before, `${notOk ?? ''} ${before} -> ${logLines().length} ${b.text.slice(0, 120)}`);
 }
 
 {

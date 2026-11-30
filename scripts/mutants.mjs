@@ -176,6 +176,8 @@ const TPM = [
   ['TPM-37', T, "receives no token address (the '\n  + 'whole public board is read); both see the IP address of the machine running this server and the BlazePhoenix User-Agent; '\n  + 'never", "receives nothing of yours (the '\n  + 'whole public board is read); never", 'tp privacy text: the tool description'],
   ['TPM-38', 'README.md', '\n| `third_party_signals` |', '\n\n| `third_party_signals` |', 'tp readme table: third_party_signals is a row'],
   ['TPM-39', S, 'const [quote, ex] = await Promise.all(', "if (req) throw new Error('mutant');\n        const [quote, ex] = await Promise.all(", 'tp stdio byte-identical: get_quote answers'],
+  // A get_quote that fails after the stdio loop (its 15th call): the quote-sends-nothing row must not pass vacuously.
+  ['TPM-40', S, 'const { exact, ...req } = a;', "const g = globalThis as { nq?: number }; g.nq = (g.nq ?? 0) + 1; if (g.nq > 14) throw new Error('mutant');\n        const { exact, ...req } = a;", 'tp stdio quote sends nothing'],
   ['TPM-29', S, "address: address.describe('the token address to check (0x address)')", "address: z.string().describe('the token address to check (0x address)')", 'tp stdio tools: a malformed address'],
 ];
 
