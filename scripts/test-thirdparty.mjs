@@ -114,10 +114,17 @@ check('tp golden label and note: every signal carries the fixture label and note
   check('tp golden forbidden keys: no signal carries a forbidden key, at any depth', hit.length === 0, hit.join(','));
 }
 {
-  const bad = requests.find((c) => !same(Object.keys(c.init ?? {}), ['signal']) || !(c.init.signal instanceof AbortSignal)
+  const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8')).version;
+  const server = /^const VERSION = '([^']+)';$/m.exec(readFileSync(join(here, '..', 'src', 'server.ts'), 'utf8'))?.[1];
+  check('tp user-agent: names BlazePhoenix with the package version, equal to the server version',
+    raw.USER_AGENT === `BlazePhoenix/${pkg} (mcp)` && raw.USER_AGENT === 'BlazePhoenix/1.5.0 (mcp)' && server === pkg, `${raw.USER_AGENT} ${pkg} ${server}`);
+}
+{
+  const bad = requests.find((c) => !same(Object.keys(c.init ?? {}), ['signal', 'headers']) || !(c.init.signal instanceof AbortSignal)
+    || !same(c.init.headers, { 'user-agent': 'BlazePhoenix/1.5.0 (mcp)' })
     || common.forbiddenRequestSubstrings.some((s) => c.url.toLowerCase().includes(s)));
   const sgLeak = requests.find((c) => c.url.startsWith(common.providers.stockguard.url) && /0x[0-9a-f]{40}/i.test(c.url));
-  check('tp golden request: the init is the abort signal only, no forbidden substring, StockGuard never sees the address',
+  check('tp golden request: the init is the abort signal and the User-Agent only, no forbidden substring, StockGuard never sees the address',
     requests.length > 0 && !bad && !sgLeak, JSON.stringify(bad ?? sgLeak));
 }
 
@@ -361,9 +368,9 @@ check('tp stdio byte-identical: get_quote answers, and twice the same text (dete
   const lines = logLines().slice(start);
   const urls = lines.map((l) => l.url).sort();
   const want = ['https://proofofstock.com/verify?chain=base&address=0xb200000000000000000000c2e324d24d7eecd1fb', 'https://stockguard.dev/api/board?client=blazephoenix'];
-  const leak = lines.find((l) => !same(l.initKeys, ['signal']) || l.headers !== null || l.method !== null || l.body !== null || !l.inputIsString
+  const leak = lines.find((l) => !same(l.initKeys, ['headers', 'signal']) || !same(l.headers, { 'user-agent': 'BlazePhoenix/1.5.0 (mcp)' }) || l.method !== null || l.body !== null || !l.inputIsString
     || l.url.includes(KEY) || l.url.includes(String(node.address().port)) || common.forbiddenRequestSubstrings.some((s) => l.url.toLowerCase().includes(s)));
-  check('tp stdio privacy: one request per provider, exact URLs, no headers, method or body, no RPC URL or key', same(urls, want) && !leak, JSON.stringify(leak ?? urls));
+  check('tp stdio privacy: one request per provider, exact URLs, only the User-Agent header, no method or body, no RPC URL or key', same(urls, want) && !leak, JSON.stringify(leak ?? urls));
   const rh = await call('third_party_signals', { chain: 'eth', address: AAPL });
   check('tp stdio privacy: a chain neither covers asks nothing and says so',
     rh.body?.result?.issuer?.status === 'unsupported_chain' && rh.body?.result?.nav?.status === 'unsupported_chain' && logLines().length === start + 2,

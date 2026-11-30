@@ -5,14 +5,18 @@
 //
 // What leaves this server: Proof of Stock receives the chain and the token address; StockGuard
 // receives nothing of the caller's (the whole public board is read and filtered here). Never a
-// wallet, an amount, a side, an RPC URL or a key; the request carries no headers and no body.
+// wallet, an amount, a side, an RPC URL or a key. The request carries one header, a User-Agent
+// naming BlazePhoenix (USER_AGENT, nothing about the caller), and no body.
 // A provider that fails, answers anything but 200 with JSON of the expected form, or does not
 // answer within the timeout (headers and body together) reads `unavailable`, for its own signal
 // only. Nothing is cached: each call asks again.
 
 import { STOCKGUARD_ROLE, STOCKGUARD_SOURCE, THIRD_PARTY_LABEL, THIRD_PARTY_NOTE, tokenText } from './text.js';
 
-type FetchLike = (url: string, init: { signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
+type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ status: number; text(): Promise<string> }>;
+
+/** The only header sent to either provider. The version is kept equal to package.json by the tests. */
+export const USER_AGENT = 'BlazePhoenix/1.5.0 (mcp)';
 
 export interface ThirdPartyInput { chainId: number; address: string }
 export interface ThirdPartyOptions {
@@ -91,7 +95,7 @@ async function getJson(url: string, o: ThirdPartyOptions): Promise<unknown> {
   try {
     return await Promise.race([
       (async () => {
-        const res = await f(url, { signal: ctl.signal });
+        const res = await f(url, { signal: ctl.signal, headers: { 'user-agent': USER_AGENT } });
         if (res.status !== 200) throw new Error(`status ${res.status}`);
         return JSON.parse(await res.text()) as unknown;
       })(),
