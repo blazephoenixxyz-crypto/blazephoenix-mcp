@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Mutation catalogue for scripts/test-properties.mjs — every check there names the mutant
-// that must turn it red. A check that stays green on its mutant proves nothing.
+// Mutation catalogue for scripts/test-properties.mjs and scripts/test-thirdparty.mjs — every check
+// there names the mutant that must turn it red. A check that stays green on its mutant proves nothing.
 //
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
 //   node scripts/mutants.mjs 7 12       run ATQ-periferia-7 and -12
+//   node scripts/mutants.mjs tp         run the third_party_signals catalogue (TPM-*) only
 //
 // The tests run against dist/, so every mutant is compiled (tsc) before the suite runs and
 // dist/ is rebuilt from the restored source at the end.
@@ -16,7 +17,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const SUITE = ['node', 'scripts/test-properties.mjs'];
 const BUILD = ['npx', 'tsc'];
 const T = 'src/text.ts';
 const S = 'src/server.ts';
@@ -132,17 +132,70 @@ const M = [
   [S, 'await client.rpc.defaultChain()', 'resolveChain(a.chain as never)', XDEF],
 ];
 
-const only = process.argv.slice(2).map(Number);
+
+// scripts/test-thirdparty.mjs (third_party_signals): every check there names the mutant that must
+// turn it red. Run them alone with `node scripts/mutants.mjs tp`.
+const P = 'src/thirdParty.ts';
+const TPM = [
+  ['TPM-1', S, 'if (!exact) return client.quote(req);', 'if (!exact) return { ...(await client.quote(req)), thirdParty: await thirdPartySignals({ chainId: resolveChain(a.chain ?? 8453), address: String(a.tokenOut) }) };', ['tp stdio byte-identical: get_quote and get_quote exact', 'tp stdio quote sends nothing']],
+  ['TPM-1b', S, 'if (!exact) return client.quote(req);', "if (!exact) throw new Error('mutant');", 'tp stdio byte-identical: get_quote answers'],
+  ['TPM-2', P, "  } catch {\n    return { ...base, status: 'unavailable', ...none };", '  } catch (e) {\n    throw e;', ['tp golden StockGuard: every fixture case', 'tp failure: a provider that fails', 'tp stdio fail closed']],
+  ['TPM-3', P, '  return { issuer, nav };', "  return { issuer, nav: nav.status === 'no_nav' && issuer.listedAddress ? await stockGuardNav({ ...input, address: issuer.listedAddress }, o) : nav };", 'tp symbol: an impostor'],
+  ['TPM-4', P, 'async function getJson(url: string, o: ThirdPartyOptions): Promise<unknown> {\n', 'const memo = new Map<string, Promise<unknown>>();\nasync function getJson(url: string, o: ThirdPartyOptions): Promise<unknown> {\n  if (!memo.has(url)) memo.set(url, getJson0(url, o));\n  return memo.get(url);\n}\nasync function getJson0(url: string, o: ThirdPartyOptions): Promise<unknown> {\n', ['tp cache: a failure is not remembered', 'tp stdio fail closed']],
+  ['TPM-5', P, '      ...base, status, symbol: text(row.symbol), navUsd: row.navUsd,', '      ...row, ...base, status, symbol: text(row.symbol), navUsd: row.navUsd,', 'tp golden forbidden keys'],
+  ['TPM-6', P, 'r.address.toLowerCase() === want', 'r.address === want', 'tp golden StockGuard: every'],
+  ['TPM-7', P, "const status: NavStatus = board.stale === true ? 'stale'", "const status: NavStatus = board.marketClosed === true ? 'market_closed' : board.stale === true ? 'stale'", 'tp golden StockGuard: every'],
+  ['TPM-8', P, "flags.includes('US_AFTER_HOURS_OR_WEEKEND') ? 'market_closed'", "flags.includes('US_AFTER_HOURS_OR_WEEKEND') && !flags.includes('NAV_STALE_OVER_26H') ? 'market_closed'", 'tp precedence: a row flagged after hours and NAV over 26 h'],
+  ['TPM-9', P, "if (input.chainId !== STOCKGUARD_CHAIN || typeof input.address !== 'string' || !ADDRESS.test(input.address))", 'if (input.chainId !== STOCKGUARD_CHAIN)', 'tp golden no request: StockGuard'],
+  ['TPM-10', P, 'if (input.chainId !== STOCKGUARD_CHAIN || ', 'if (', ['tp stdio privacy: a chain neither covers', 'tp golden no request: StockGuard']],
+  ['TPM-11', P, "if (!c || typeof input.address !== 'string' || !ADDRESS.test(input.address))", 'if (!c)', 'tp golden no request: Proof of Stock'],
+  ['TPM-12', P, "kinds.some((k) => typeof k === 'string' && IMPOSTOR_KINDS.has(k))", 'kinds.length > 0', 'tp golden Proof of Stock: every'],
+  ['TPM-13', P, "label: THIRD_PARTY_LABEL, note: THIRD_PARTY_NOTE, provider: 'StockGuard'", "label: 'Third-party', note: THIRD_PARTY_NOTE, provider: 'StockGuard'", 'tp golden label and note'],
+  ['TPM-14', P, 'address=${input.address.toLowerCase()}', 'address=${input.address}', ['tp golden request: Proof of Stock asks', 'tp stdio privacy: one request']],
+  ['TPM-15', P, 'f(url, { signal: ctl.signal })', "f(url, { signal: ctl.signal, headers: { 'x-client': 'blazephoenix' } } as never)", ['tp golden request: the init', 'tp stdio privacy: one request']],
+  ['TPM-16', P, 'await getJson(STOCKGUARD_BOARD, o)', 'await getJson(`${STOCKGUARD_BOARD}&address=${input.address}`, o)', ['tp golden request: StockGuard asks', 'tp golden request: the init']],
+  ['TPM-17', P, '    }, ms);', '    }, ms + 3000);', ['tp failure: throw, HTML', 'tp timeout: a request that never answers']],
+  ['TPM-18', P, '      ctl.abort();\n', '', 'tp timeout: the request is aborted'],
+  ['TPM-19', P, '? o.timeoutMs : 4000;', '? o.timeoutMs / 10 : 4000;', 'tp timeout: an answer well inside'],
+  ['TPM-20', P, 'if (res.status !== 200)', 'if (res.status < 200 || res.status > 299)', 'tp failure: throw, HTML'],
+  ['TPM-21', P, 'if (b.listed === true)', 'if (b.listed)', 'tp failure: throw, HTML'],
+  ['TPM-22', P, "row.status !== 'OK' || !finite(row.navUsd)", "row.status !== 'OK' || (row.navUsd = Number(row.navUsd), !finite(row.navUsd))", 'tp failure: a NAV that is not'],
+  ['TPM-23', P, 'const f = o.fetch ?? ((globalThis as { fetch?: unknown }).fetch as FetchLike);', 'const f = o.fetch ?? ((getJson as unknown as { f?: FetchLike }).f ??= (globalThis as { fetch?: unknown }).fetch as FetchLike);', 'tp cache: the default fetch'],
+  ['TPM-24', P, "4663: { chain: 'robinhood', issuer: 'Robinhood' }", "4663: { chain: 'robinhood', issuer: 'Coinbase' }", ['tp golden Proof of Stock: every', 'tp symbol: the issuer named']],
+  ['TPM-25', P, "(typeof v === 'string' && v !== '' ? tokenText(v) : null)", "(typeof v === 'string' && v !== '' ? v : null)", 'tp symbol: a symbol from a provider'],
+  ['TPM-26', P, 'const checkedAt = iso(board.generatedAt);', 'const checkedAt = iso(board.ageSec);', 'tp golden StockGuard: values'],
+  ['TPM-27', P, "].filter(Boolean).join(' · ')", "].filter(Boolean).join(' | ')", 'tp golden Proof of Stock: headlines'],
+  ['TPM-28', S, "annotations: { ...readOnly, title: 'Third-party signals on a token' }", "annotations: { title: 'Third-party signals on a token' }", 'tp stdio tools: third_party_signals is listed'],
+  ['TPM-29', S, "address: address.describe('the token address to check (0x address)')", "address: z.string().describe('the token address to check (0x address)')", 'tp stdio tools: a malformed address'],
+];
+
+const SUITES = {
+  properties: ['node', 'scripts/test-properties.mjs'],
+  'third-party': ['node', 'scripts/test-thirdparty.mjs'],
+};
+const ALL = [
+  ...M.map(([file, old, neu, tests, opt], i) => ({ id: `ATQ-periferia-${i + 1}`, n: i + 1, file, old, neu, tests, opt, suite: 'properties' })),
+  ...TPM.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'third-party' })),
+];
+const args = process.argv.slice(2);
+const tpOnly = args.includes('tp');
+const only = args.filter((a) => a !== 'tp').map(Number);
+const picked = ALL.filter((m) => (tpOnly ? m.suite === 'third-party' : only.length ? only.includes(m.n) : true));
+const used = [...new Set(picked.map((m) => m.suite))];
 const rows = [];
 const dead = new Set();   // paired name prefixes with a killed mutant
 const build = () => spawnSync(BUILD[0], BUILD.slice(1), { encoding: 'utf8', timeout: 180_000 });
-const suite = () => spawnSync(SUITE[0], SUITE.slice(1), { encoding: 'utf8', timeout: 180_000 });
+const suite = (name) => spawnSync(SUITES[name][0], SUITES[name].slice(1), { encoding: 'utf8', timeout: 180_000 });
+const summary = (name, failed = '\\d+') => new RegExp(`^${name}: \\d+ passed, ${failed} failed$`, 'm');
 if (build().status !== 0) { console.error('the clean source does not build'); process.exit(2); }
-const clean = only.length ? '' : suite().stdout ?? '';
-if (!only.length && !/^properties: \d+ passed, 0 failed$/m.test(clean)) { console.error('the suite is not green before any mutant — fix that first'); process.exit(2); }
-for (const [i, [file, old, neu, tests, opt]] of M.entries()) {
-  const id = `ATQ-periferia-${i + 1}`;
-  if (only.length && !only.includes(i + 1)) continue;
+// Completeness is measured on a full run (no args) or on `tp`; a run by number skips it.
+const complete = !only.length;
+const clean = {};
+for (const name of complete ? used : []) {
+  clean[name] = suite(name).stdout ?? '';
+  if (!summary(name, '0').test(clean[name])) { console.error(`${name} is not green before any mutant — fix that first`); process.exit(2); }
+}
+for (const { id, file, old, neu, tests, opt, suite: sname } of picked) {
   const names = [tests].flat();
   const src = readFileSync(file, 'utf8');
   let verdict, note = '';
@@ -154,10 +207,10 @@ for (const [i, [file, old, neu, tests, opt]] of M.entries()) {
       writeFileSync(file, `${out.slice(0, nl)}// MUTANT ${id}\n${out.slice(nl)}`);
       const b = build();
       if (b.status !== 0) { verdict = 'INCONCLUSIVE'; note = `the mutant does not build: ${`${b.stdout}`.trim().split('\n')[0]?.slice(0, 160)}`; } else {
-        const run = suite();
+        const run = suite(sname);
         const text = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
         const red = text.split('\n').filter((l) => l.startsWith('  ✗ ')).map((l) => l.slice(4));
-        const reached = /^properties: \d+ passed, \d+ failed$/m.test(text);
+        const reached = summary(sname).test(text);
         const hit = names.filter((n) => red.some((l) => l.startsWith(n)));
         verdict = !reached ? 'INCONCLUSIVE' : hit.length === names.length ? 'KILLED' : 'SURVIVED';
         if (verdict !== 'KILLED') note = reached ? `green: ${names.filter((n) => !hit.includes(n)).join(' | ')}; red elsewhere: ${red.length}` : `rc ${run.status} ${run.signal ?? ''} ${text.trim().split('\n').pop()?.slice(0, 160)}`;
@@ -167,7 +220,7 @@ for (const [i, [file, old, neu, tests, opt]] of M.entries()) {
   if (opt?.measure) { note = `${opt.measure} — got ${verdict}${note ? ` (${note})` : ''}`; verdict = verdict === 'KILLED' || verdict === 'SURVIVED' ? `MEASURED-${verdict}` : verdict; }
   rows.push({ id, verdict });
   if (verdict.endsWith('KILLED')) names.forEach((x) => dead.add(x));
-  console.log(`${verdict.padEnd(17)} ${id.padEnd(18)} ${file.padEnd(14)} ${names[0].slice(0, 60)}${names.length > 1 ? ` (+${names.length - 1})` : ''}${note ? `\n                  ${note}` : ''}`);
+  console.log(`${verdict.padEnd(17)} ${id.padEnd(18)} ${file.padEnd(18)} ${names[0].slice(0, 60)}${names.length > 1 ? ` (+${names.length - 1})` : ''}${note ? `\n                  ${note}` : ''}`);
 }
 const rebuilt = build().status === 0;
 const dirty = spawnSync('git', ['status', '--porcelain', '--', 'src'], { encoding: 'utf8' }).stdout.trim();
@@ -175,7 +228,7 @@ const marker = spawnSync('grep', ['-rl', '// MUTANT', 'src', 'dist'], { encoding
 const n = (v) => rows.filter((r) => r.verdict === v).length;
 console.log(`\n${rows.length} mutants: ${n('KILLED')} killed, ${n('SURVIVED')} survived, ${n('INCONCLUSIVE')} inconclusive, ${n('STALE')} stale, measured ${n('MEASURED-KILLED')} killed / ${n('MEASURED-SURVIVED')} survived`);
 // Completeness: every check of the clean run must be the paired check of a killed mutant.
-const orphans = clean.split('\n').filter((l) => l.startsWith('  ✓ ')).map((l) => l.slice(4)).filter((c) => ![...dead].some((p) => c.startsWith(p)));
-if (!only.length) console.log(`checks without a dead mutant: ${orphans.length}${orphans.map((o) => `\n  - ${o}`).join('')}`);
+const orphans = Object.values(clean).flatMap((t) => t.split('\n')).filter((l) => l.startsWith('  ✓ ')).map((l) => l.slice(4)).filter((c) => ![...dead].some((p) => c.startsWith(p)));
+if (complete) console.log(`checks without a dead mutant (${used.join(', ')}): ${orphans.length}${orphans.map((o) => `\n  - ${o}`).join('')}`);
 if (!rebuilt || dirty || marker) { console.error(`not clean after the run (rebuilt: ${rebuilt}):\n${dirty}\n${marker}`); process.exit(2); }
 process.exit(rows.every((r) => r.verdict === 'KILLED' || r.verdict.startsWith('MEASURED-')) && orphans.length === 0 ? 0 : 1);

@@ -14,7 +14,7 @@
   `simulate_swap` never call them: their answers are byte-identical whatever the services do.
 - Tests: `scripts/test-thirdparty.mjs` (golden parity fixture shared across repos, failures,
   timeout, no cache, composition, and over stdio with a fetch preload: byte-identical quotes, no
-  request from the quote, privacy, fail closed); mutants `TP-m*` in `scripts/mutants.mjs`.
+  request from the quote, privacy, fail closed); mutants `TPM-*` in `scripts/mutants.mjs`.
 - `get_quote` with `exact: true`: the default quote that lends its Phoenix Check and the
   `previewPlanExact` read are pinned to one block, read once from your node and returned as
   `blockNumber`. The verdict can no longer come from a cached or later state than the exact output.

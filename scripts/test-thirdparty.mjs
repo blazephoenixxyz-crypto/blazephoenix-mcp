@@ -158,6 +158,16 @@ console.log('failures');
   check('tp failure: a NAV that is not a finite number reads no_nav, never ok', s.status === 'no_nav' && s.navUsd === null, JSON.stringify([s.status, s.navUsd]));
 }
 
+// ---------------------------------------------------------------- status precedence
+console.log('precedence');
+{
+  // The board is open and not stale; the row carries both the after-hours flag and the 26 h flag.
+  const both = { ...boardOk, rows: boardOk.rows.map((x) => (x.address.toLowerCase() === AAPL.toLowerCase() ? { ...x, flags: ['US_AFTER_HOURS_OR_WEEKEND', 'NAV_STALE_OVER_26H'] } : x)) };
+  const s = await tp.stockGuardNav({ chainId: 8453, address: AAPL }, { fetch: fake({ status: 200, body: both }, []) });
+  check('tp precedence: a row flagged after hours and NAV over 26 h reads market_closed, never stale',
+    boardOk.marketClosed === false && boardOk.stale === false && s.status === 'market_closed', JSON.stringify(s.status));
+}
+
 // ---------------------------------------------------------------- timeout
 console.log('timeout');
 {
