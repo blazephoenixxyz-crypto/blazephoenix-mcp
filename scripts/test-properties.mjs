@@ -315,10 +315,16 @@ const TEXTS = [
 const tokenAddr = (i) => `0x00000000000000000000000000000000000a11${i.toString(16).padStart(2, '0')}`;
 const DECIMALS = { [tokenAddr(0x40)]: 0, [tokenAddr(0x41)]: 6, [tokenAddr(0x42)]: 18, [tokenAddr(0x43)]: 30 };
 const startNode = async (chainIdHex) => {
-  const state = { fault: undefined, scope: 'all', url: '', revert: undefined };
+  // block, impact, canExecute: the state the node reports; exactRoute rewrites only what
+  // previewPlanExact answers; tags logs the block tag of every Quoter read.
+  const state = { fault: undefined, scope: 'all', url: '', revert: undefined,
+    block: '0x100', blockFault: false, impact: 12n, canExecute: true, exactRoute: undefined, tags: [] };
   const answer = (m, params) => {
     if (m === 'eth_chainId') return chainIdHex;
-    if (m === 'eth_blockNumber') return '0x100';
+    if (m === 'eth_blockNumber') {
+      if (state.blockFault) throw new Error(`limit exceeded at ${state.url}`);
+      return state.block;
+    }
     if (m === 'eth_call') {
       const to = String(params[0].to).toLowerCase();
       const cd = params[0].data ?? params[0].input;
@@ -336,10 +342,15 @@ const startNode = async (chainIdHex) => {
         throw Object.assign(new Error(`execution reverted: ${state.revert}`), { code: 3, data: `0x${Buffer.from(state.revert, 'utf8').toString('hex')}` });
       }
       const [tIn, tOut, amt] = d.args;
+      state.tags.push([d.functionName, params[1]]);
       const out = amt; // 1:1 in base units: the test reads amountIn back out of the route
-      if (d.functionName === 'previewPlanExact') return encodeFunctionResult({ abi: QUOTER_ABI, functionName: d.functionName, result: [mkRoute(tIn, tOut, amt, out), out] });
+      const route = () => ({ ...mkRoute(tIn, tOut, amt, out), expectedImpactBps: state.impact });
+      if (d.functionName === 'previewPlanExact') {
+        const r = state.exactRoute ? state.exactRoute(route()) : route();
+        return encodeFunctionResult({ abi: QUOTER_ABI, functionName: d.functionName, result: [r, out] });
+      }
       const umo = d.functionName === 'previewPlanWithMinOut' ? d.args[3] : 0n;
-      return encodeFunctionResult({ abi: QUOTER_ABI, functionName: d.functionName, result: [mkPreview(mkRoute(tIn, tOut, amt, out), umo), mkRoute(tIn, tOut, amt, out), false] });
+      return encodeFunctionResult({ abi: QUOTER_ABI, functionName: d.functionName, result: [{ ...mkPreview(route(), umo), canExecute: state.canExecute }, route(), false] });
     }
     throw new Error(`mock: ${m}`);
   };
@@ -475,6 +486,91 @@ for (const [name] of TOOLS) {
   check(`faults: ${name} answers an error envelope that never carries the RPC key (5 faults × 2 phases)`, !bad, bad);
 }
 await live.close();
+
+console.log('over stdio: get_quote exact, the output and its verdict from one block');
+// The exact output and the Phoenix Check verdict beside it must describe one state: both Quoter
+// reads at the block the node reported, the same path in both, and that block in the answer.
+const BRIDGE = '0x00000000000000000000000000000000000b1d6e';
+const leg = (r, k, v) => { const l = [...r.hops[0].legs[0]]; l[k] = v; return { ...r, hops: [{ ...r.hops[0], legs: [l] }] }; };
+// One identity field changed at a time (leg tuple: venue address, hooks, kind, fee, tickSpacing, zeroForOne,
+// stable, amountIn, expectedOut, auxId), then the shape of the path: legs per hop, hops per route.
+const PATHS = [
+  ['venue address', (r) => leg(r, 0, '0x00000000000000000000000000000000000000b2')],
+  ['hooks', (r) => leg(r, 1, '0x00000000000000000000000000000000000000c1')],
+  ['kind', (r) => leg(r, 2, 1)],
+  ['fee', (r) => leg(r, 3, 3000)],
+  ['tickSpacing', (r) => leg(r, 4, 60)],
+  ['zeroForOne', (r) => leg(r, 5, false)],
+  ['stable', (r) => leg(r, 6, true)],
+  ['a split into two legs', (r) => {
+    const [l] = r.hops[0].legs; const h = l[7] / 2n, o = l[8] / 2n;
+    return { ...r, hops: [{ ...r.hops[0], legs: [[...l.slice(0, 7), h, o, l[9]], ['0x00000000000000000000000000000000000000b3', ...l.slice(1, 7), l[7] - h, l[8] - o, l[9]]] }] };
+  }],
+  ['two hops through another token', (r) => {
+    const [h] = r.hops; const [l] = h.legs;
+    return { ...r, hops: [{ ...h, tokenOut: BRIDGE, legs: [l] }, { ...h, tokenIn: BRIDGE, legs: [['0x00000000000000000000000000000000000000b4', ...l.slice(1)]] }] };
+  }],
+];
+// The same path with other amounts: what the exact dry-run is there to change.
+const AMOUNTS = (r) => {
+  const [h] = r.hops; const [l] = h.legs; const less = (x) => x - x / 100n;
+  return { ...r, totalOut: less(r.totalOut), hops: [{ ...h, expectedOut: less(h.expectedOut), legs: [[...l.slice(0, 8), less(l[8]), l[9]]] }] };
+};
+const pin = await startNode('0x2105');
+const exactReq = (amountIn) => ({ chain: 'base', tokenIn: WETH, tokenOut: USDC, amountIn, exact: true });
+{
+  pin.state.block = '0x1234';
+  pin.state.tags = [];
+  const r = await pin.call('get_quote', exactReq('1100000000000000000'));
+  const reads = pin.state.tags.filter(([f]) => f.startsWith('previewPlan'));
+  const fns = new Set(reads.map(([f]) => f));
+  check('exact quote: both Quoter reads are pinned to the block the node reported, and the answer names that block',
+    !r.isError && fns.has('previewPlanExact') && fns.size >= 2 && reads.every(([, t]) => t === '0x1234') && String(r.body?.result?.blockNumber) === '4660',
+    `${r.text.slice(0, 120)} | reads ${JSON.stringify(reads)} | blockNumber ${r.body?.result?.blockNumber}`);
+}
+{
+  const r = await pin.call('get_quote', { tokenIn: WETH, tokenOut: USDC, amountIn: '1600000000000000000', exact: true });
+  check('exact quote: without chain, the block is read from the one chain the RPC serves',
+    !r.isError && r.body?.result?.chainId === 8453 && String(r.body?.result?.blockNumber) === '4660', r.text.slice(0, 200));
+}
+{
+  let bad;
+  for (const [i, [field, f]] of PATHS.entries()) {
+    pin.state.exactRoute = f;
+    const r = await pin.call('get_quote', exactReq(`${1200 + i}000000000000000`));
+    if (!bad && (!r.isError || r.body?.code !== 'route_mismatch' || r.text.includes('"exactOut"'))) bad = `${field}: ${r.text.slice(0, 160)}`;
+  }
+  pin.state.exactRoute = AMOUNTS;
+  const same = await pin.call('get_quote', exactReq('1300000000000000000'));
+  pin.state.exactRoute = undefined;
+  check(`exact quote: a path that differs from the verdict's in any identity field is refused as route_mismatch, with no exact output (${PATHS.length} vectors)`, !bad, bad);
+  check('exact quote: amounts that differ along the same path are not a mismatch',
+    !same.isError && same.body?.result?.exactOut !== undefined && same.body?.result?.checks !== undefined, same.text.slice(0, 200));
+}
+{
+  // The default quote is cached for a short while; the verdict beside an exact output must not be
+  // that cached one when the venue moved in between.
+  const req = { chain: 'base', tokenIn: WETH, tokenOut: USDC, amountIn: '1400000000000000000' };
+  const before = await pin.call('get_quote', req);
+  pin.state.impact = 2500n;
+  pin.state.canExecute = false;
+  const after = await pin.call('get_quote', { ...req, exact: true });
+  pin.state.impact = 12n;
+  pin.state.canExecute = true;
+  const c = after.body?.result?.checks;
+  check('exact quote: the verdict beside the exact output is read in the state the exact output saw, not the last quote of the same request',
+    before.body?.result?.checks?.verdict === 'ok' && !after.isError && c?.verdict === 'blocked' && c?.priceImpact?.bps === 2500,
+    `before ${before.body?.result?.checks?.verdict} | after ${after.isError ? after.text.slice(0, 160) : JSON.stringify({ verdict: c?.verdict, bps: c?.priceImpact?.bps })}`);
+}
+await pin.close();
+const dead = await startNode('0x2105');
+{
+  dead.state.blockFault = true;
+  const r = await dead.call('get_quote', exactReq('1500000000000000000'));
+  check('exact quote: a node that fails eth_blockNumber is an rpc_error that says so, without the RPC key',
+    r.isError && r.body?.code === 'rpc_error' && /eth_blockNumber/.test(r.body?.error ?? '') && !r.text.includes(KEY), r.text.slice(0, 240));
+}
+await dead.close();
 
 console.log('over stdio: a node on another chain');
 const wrong = await startNode('0x1');

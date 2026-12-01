@@ -64,6 +64,24 @@ const fail = (code: string, error: string) => ({
   content: [{ type: 'text' as const, text: stringify({ ok: false, code, error: tokenText(scrubUrls(error), 400) }) }],
 });
 
+/** The path a route takes, never the amounts along it: the exact dry-run is there to change
+ *  the amounts, so only a change of hop, venue or leg setting means another path. */
+type PathRoute = {
+  hops: readonly { tokenIn: string; tokenOut: string; legs: readonly { pool: string; hooks: string; kind: unknown; fee: unknown; tickSpacing: unknown; zeroForOne: boolean; stable: boolean }[] }[];
+};
+const pathOf = (r: PathRoute) => JSON.stringify(r.hops.map((h) => [
+  h.tokenIn.toLowerCase(), h.tokenOut.toLowerCase(),
+  h.legs.map((l) => [
+    String(l.pool).toLowerCase(),
+    String(l.hooks).toLowerCase(),
+    String(l.kind),
+    String(l.fee),
+    String(l.tickSpacing),
+    String(l.zeroForOne),
+    String(l.stable),
+  ]),
+]));
+
 async function run(fn: () => Promise<unknown>) {
   try {
     return ok(await fn());
@@ -154,9 +172,23 @@ async function main() {
         const { exact, ...req } = a;
         if (!exact) return client.quote(req);
         // The exact envelope carries no verdict of its own: the Phoenix Check comes from the default
-        // quote of the same request, read alongside, so the verdict the description promises is there.
-        const [quote, ex] = await Promise.all([client.quote(req), client.quoteExact(req)]);
-        return { ...ex, checks: quote.checks, checksFrom: 'default quote of the same request' };
+        // quote of the same request. Both reads are pinned to one block (a default quote read at
+        // latest, or served from the SDK's short cache, can describe another state), and the verdict
+        // is only lent to the exact output when both reads took the same path.
+        const chainId = a.chain !== undefined ? resolveChain(a.chain) : await client.rpc.defaultChain();
+        const node = await client.rpc.client(chainId);
+        let at: bigint;
+        try {
+          at = await node.getBlockNumber();
+        } catch (e) {
+          throw Object.assign(new Error(`eth_blockNumber failed, so the two reads cannot be pinned to one block: ${(e as Error).message}`), { code: 'rpc_error', cause: e });
+        }
+        const pinned = { ...req, blockNumber: at };
+        const [quote, ex] = await Promise.all([client.quote(pinned), client.quoteExact(pinned)]);
+        if (pathOf(quote.route) !== pathOf(ex.route)) {
+          throw Object.assign(new Error(`the exact read and the default read took different paths at block ${at}: the verdict of one is not the verdict of the other`), { code: 'route_mismatch' });
+        }
+        return { ...ex, checks: quote.checks, blockNumber: at, checksFrom: 'default quote of the same request, same block' };
       }),
   );
 

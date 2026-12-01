@@ -45,6 +45,12 @@ const ARR = 'stringify: inside arrays';
 const TOK = 'stringify: symbol, name and reason are still cleaned';
 const LEGIT = 'stringify: what the server sends legitimately comes back unchanged';
 const HALF = 'tokenText: a cap that falls inside a surrogate pair';
+const XPIN = 'exact quote: both Quoter reads are pinned to the block';
+const XPATH = 'exact quote: a path that differs from the verdict';
+const XAMT = 'exact quote: amounts that differ along the same path';
+const XSTALE = 'exact quote: the verdict beside the exact output is read in the state';
+const XBN = 'exact quote: a node that fails eth_blockNumber';
+const XDEF = 'exact quote: without chain, the block is read';
 
 /** [file, old, new, paired check name prefix(es), opt?] — the id is the position, 1-based. */
 const M = [
@@ -114,6 +120,16 @@ const M = [
   [T, '(?![\\t\\n])', '', LEGIT],
   [T, '    return visibleText(x);', '    return tokenText(x, 1e9);', LEGIT],
   [T, ".replace(/\\p{Cs}$/u, '')", '', HALF],
+  // get_quote exact: the verdict and the exact output from one block and one path.
+  [S, 'client.quote(pinned)', 'client.quote(req)', [XPIN, XSTALE]],
+  [S, 'client.quoteExact(pinned)', 'client.quoteExact(req)', XPIN],
+  [S, 'const pinned = { ...req, blockNumber: at };', 'const pinned = { ...req };', [XPIN, XSTALE]],
+  [S, 'blockNumber: at, checksFrom', 'checksFrom', XPIN],
+  [S, 'if (pathOf(quote.route) !== pathOf(ex.route)) {', 'if (false) {', XPATH],
+  [S, '    String(l.pool).toLowerCase(),\n', '', XPATH],
+  [S, 'pathOf(quote.route) !== pathOf(ex.route)', 'stringify(quote.route) !== stringify(ex.route)', XAMT],
+  [S, '        } catch (e) {\n          throw Object.assign(new Error(`eth_blockNumber failed', '        } catch (e) {\n          if (e) throw e;\n          throw Object.assign(new Error(`eth_blockNumber failed', XBN],
+  [S, 'await client.rpc.defaultChain()', 'resolveChain(a.chain as never)', XDEF],
 ];
 
 const only = process.argv.slice(2).map(Number);
