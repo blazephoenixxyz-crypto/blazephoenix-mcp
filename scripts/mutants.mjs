@@ -216,10 +216,12 @@ for (const { id, file, old, neu, tests, opt, suite: sname } of picked) {
   let verdict, note = '';
   if (src.split(old).length !== 2) { verdict = 'STALE'; } else {
     try {
-      // the marker goes on the first line, or right under a shebang (tsc refuses `#!` anywhere else)
+      // the marker goes on the first line, or right under a shebang (tsc refuses `#!` anywhere else);
+      // a JSON target gets none: a comment would make it unparseable and its paired check unreachable
       const out = src.replace(old, () => neu);
       const nl = out.startsWith('#!') ? out.indexOf('\n') + 1 : 0;
-      writeFileSync(file, `${out.slice(0, nl)}// MUTANT ${id}\n${out.slice(nl)}`);
+      const mark = file.endsWith('.json') ? '' : `// MUTANT ${id}\n`;
+      writeFileSync(file, `${out.slice(0, nl)}${mark}${out.slice(nl)}`);
       const b = build();
       if (b.status !== 0) { verdict = 'INCONCLUSIVE'; note = `the mutant does not build: ${`${b.stdout}`.trim().split('\n')[0]?.slice(0, 160)}`; } else {
         const run = suite(sname);
