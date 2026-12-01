@@ -19,12 +19,13 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { BlazePhoenix, rpcFromEnv, resolveChain } from '@blazephoenix/sdk';
-import { scrubUrls, stringify, tokenText } from './text.js';
+import { scrubUrls, stringify, THIRD_PARTY_TOOL_DESCRIPTION, tokenText } from './text.js';
+import { thirdPartySignals } from './thirdParty.js';
 import { failedTransport, transportOver, xrayToken } from './xray.js';
 import { findTokenTool, onchainDiscovery, resolveSources, SOURCES } from './find.js';
 import type { Transport } from '@blazephoenix/sdk/xray';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'expected a 0x address (40 hex characters)');
 const chain = z
@@ -355,6 +356,20 @@ async function main() {
       const node = await client.rpc.client(chainId);
       return findTokenTool({ query: a.query, chainId, sources }, { rpc: { request: (r) => node.request(r as never) }, client });
     }),
+  );
+
+  server.registerTool(
+    'third_party_signals',
+    {
+      title: 'Third-party signals on a token',
+      description: THIRD_PARTY_TOOL_DESCRIPTION,
+      inputSchema: strict({
+        chain: z.union([z.string(), z.number()]).describe('base | robinhood, or a numeric chain id (8453, 4663); other chains answer unsupported_chain'),
+        address: address.describe('the token address to check (0x address)'),
+      }),
+      annotations: { ...readOnly, title: 'Third-party signals on a token' },
+    },
+    async (a) => run(async () => thirdPartySignals({ chainId: resolveChain(a.chain), address: a.address })),
   );
 
   await server.connect(new StdioServerTransport());

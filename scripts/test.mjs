@@ -27,13 +27,13 @@ await client.connect(transport);
 console.log('tools');
 const { tools } = await client.listTools();
 const names = tools.map((t) => t.name).sort();
-check('exactly the nine read-only tools',
-  JSON.stringify(names) === JSON.stringify(['build_swap', 'check_solvency', 'find_token', 'get_deployments', 'get_quote', 'get_token_info', 'simulate_swap', 'verify_deployment', 'xray_token']),
+check('exactly the ten read-only tools',
+  JSON.stringify(names) === JSON.stringify(['build_swap', 'check_solvency', 'find_token', 'get_deployments', 'get_quote', 'get_token_info', 'simulate_swap', 'third_party_signals', 'verify_deployment', 'xray_token']),
   JSON.stringify(names));
 check('every tool is marked read-only', tools.every((t) => t.annotations?.readOnlyHint === true));
 check('no tool takes an rpc, url, key or private key argument',
   tools.every((t) => !Object.keys(t.inputSchema.properties ?? {}).some((k) => /rpc|url|key|secret|mnemonic|signer|wallet/i.test(k))));
-check('no signing or sending tool is exposed', !names.some((n) => /sign|send|execute|broadcast/.test(n)));
+check('no signing or sending tool is exposed', !names.some((n) => /sign(?!als)|send|execute|broadcast/.test(n)));
 // build_swap's bytes pass on canExecute (swap math), not on the token transfer. The
 // description must point to the Router eth_call from the payer and must not invite signing as-is.
 const bsDesc = tools.find((t) => t.name === 'build_swap')?.description ?? '';

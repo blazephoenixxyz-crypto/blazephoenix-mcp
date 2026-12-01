@@ -1,7 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
+- `third_party_signals`: optional extra checks on a token address by two independent teams, read
+  apart from every other tool. Proof of Stock (Base, Robinhood Chain): `issuer.status`
+  `listed / not_listed / impostor`, with the symbol a look-alike imitates. StockGuard (Base): its
+  read-only NAV reference, `nav.status` `ok / stale / market_closed / no_nav`, `navUsd`, `dexUsd`
+  and `premiumBps` as StockGuard computes it. Either signal is `unsupported_chain`, with no request
+  sent, on a chain its service does not cover (StockGuard: anything but Base; Proof of Stock:
+  anything but Base and Robinhood Chain) or when the address is not a 20-byte hex address. Every signal carries the label "Third-party data source"
+  and the note that these services are run by their own teams, not by BlazePhoenix. A service that
+  fails or does not answer within 4 s reads `unavailable`, for its own signal only; nothing is
+  cached. Proof of Stock receives the chain and the token address; StockGuard receives no token
+  address (the public board is read and filtered locally); both see the IP address of the machine
+  running this server and the BlazePhoenix User-Agent. `get_quote`, `build_swap` and
+  `simulate_swap` never call them: their answers are byte-identical whatever the services do.
+- Tests: `scripts/test-thirdparty.mjs` (golden parity fixture shared across repos, failures,
+  timeout, no cache, composition, and over stdio with a fetch preload: byte-identical quotes, no
+  request from the quote, privacy, fail closed); mutants `TPM-*` in `scripts/mutants.mjs`.
 - `get_quote` with `exact: true`: the default quote that lends its Phoenix Check and the
   `previewPlanExact` read are pinned to one block, read once from your node and returned as
   `blockNumber`. The verdict can no longer come from a cached or later state than the exact output.
