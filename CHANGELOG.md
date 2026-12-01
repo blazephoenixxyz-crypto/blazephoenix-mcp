@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `get_quote` with `exact: true`: the default quote that lends its Phoenix Check and the
+  `previewPlanExact` read are pinned to one block, read once from your node and returned as
+  `blockNumber`. The verdict can no longer come from a cached or later state than the exact output.
+  When the two reads take different paths (hop tokens, or a leg's venue address, hooks, kind,
+  fee, tick spacing, direction or stable flag) the answer is `route_mismatch` instead of a
+  verdict; amounts may differ. A node that fails `eth_blockNumber` is an `rpc_error`.
+
 ## 1.4.0
 
 - `find_token`: candidates for a name or ticker on one chain, from `findToken` of
