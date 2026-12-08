@@ -472,6 +472,14 @@ console.log('over stdio: a revert text chosen by a token, in the error envelope'
   }
   live.state.revert = undefined;
   check(`secret: the configured RPC key never reaches the agent, in any form the node writes it (${FORMS.length} forms)`, !leak, leak);
+  // A successful answer is sealed too: a token whose symbol and name are the configured URL
+  // without its scheme reaches the agent with that URL taken out.
+  TEXTS.push([noScheme, '']);
+  const echo = await live.call('get_token_info', { chain: 'base', token: tokenAddr(TEXTS.length - 1) });
+  const shown = `${echo.body?.result?.symbol} ${echo.body?.result?.name}`;
+  check('secret: a successful answer that quotes the configured URL is sealed',
+    !echo.isError && echo.body?.ok === true && !shown.toLowerCase().includes(KEY.toLowerCase()) && shown.includes('[redacted]'),
+    echo.text.slice(0, 200));
   check(`simulate_swap: a revert text reaches the agent as one line without unseen characters, at most ${ERROR_CAP} units and an ellipsis, whatever words it carries (${REVERTS.length} texts)`, !bad, bad);
 }
 

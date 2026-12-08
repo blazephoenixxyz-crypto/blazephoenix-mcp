@@ -28,6 +28,17 @@ for (const c of V.cases) {
   check(`scrub ${c.layer}: ${c.name}`, got === c.expect, `${JSON.stringify(c.text)} -> ${JSON.stringify(got)}, expected ${JSON.stringify(c.expect)}`);
 }
 
+// MCP-local vector for F1 (percent-decoded): no shared case needs F1 alone, because F3 and F4 also
+// carry the decoded piece. A decoded '"' is rewritten by both JSON (\") and HTML (&quot;), so only F1
+// writes it as the node does. The expectation is the Hermes plugin's bp._redact output for the same
+// input (measured on blazephoenix-hermes-plugin a5092b2), not this code's.
+console.log('percent-decoded form (MCP-local, oracle = Hermes bp._redact)');
+const F1URL = ['https://rpc.example.org/v2/k3y%22s3cr3tAb'];
+for (const [text, expect] of [['GET /v2/k3y"s3cr3tAb', 'GET [redacted]'], ['node rpc.example.org/v2/k3y"s3cr3tAb ok', 'node [redacted] ok']]) {
+  const got = redact(text, F1URL);
+  check(`scrub F1: a decoded quote in the path is redacted whole: ${text}`, got === expect, `${JSON.stringify(text)} -> ${JSON.stringify(got)}, expected ${JSON.stringify(expect)}`);
+}
+
 console.log('the seal on every answer');
 const URL1 = 'https://rpc.example.org/v2/k3yS3cr3tAbCdEf';
 const s = sealer([URL1]);
