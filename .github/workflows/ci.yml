@@ -17,3 +17,21 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+
+  # Every mutant catalogue (scripts/mutants.mjs), in its own job: a step after `npm test` would
+  # never run while `npm test` is red. `shell: bash` runs with pipefail, so `tee` keeps the runner's
+  # exit code; the grep fails the job on `0 mutants` even if the runner's own refusal is lost.
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - name: every mutant is killed (a run of 0 mutants fails)
+        shell: bash
+        run: |
+          node scripts/mutants.mjs 2>&1 | tee mutants.log
+          grep -Eq '^[1-9][0-9]* mutants: ' mutants.log || { echo '::error::the mutant runner ran no mutant'; exit 1; }

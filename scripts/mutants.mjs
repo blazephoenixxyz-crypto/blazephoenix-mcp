@@ -5,6 +5,9 @@
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
 //   node scripts/mutants.mjs 7 12       run ATQ-periferia-7 and -12
 //   node scripts/mutants.mjs tp         run the third_party_signals catalogue (TPM-*) only
+//   node scripts/mutants.mjs mg         run the runner's own guards (MGD-*) only
+// Any other argument, or a run that picks no mutant, exits 2 before anything is built
+// (scripts/test-mutants-guard.mjs; CI runs every catalogue in its own job).
 //
 // The tests run against dist/, so every mutant is compiled (tsc) before the suite runs and
 // dist/ is rebuilt from the restored source at the end.
@@ -184,18 +187,41 @@ const TPM = [
   ['TPM-29', S, "address: address.describe('the token address to check (0x address)')", "address: z.string().describe('the token address to check (0x address)')", 'tp stdio tools: a malformed address'],
 ];
 
+// The runner's own guards (scripts/test-mutants-guard.mjs). The target is this file, so every `old`
+// is split in two here: written whole, it would occur twice and read as STALE.
+const MG = 'scripts/mutants.mjs';
+const GUNK = ['a catalogue name that does not exist is refused', 'a number that names no ATQ-periferia mutant is refused', 'a known number next to an unknown name is still refused'];
+const MGD = [
+  ['MGD-1', MG, 'if (unknown' + '.length) {', 'if (false) {', GUNK],
+  ['MGD-2', MG, 'if (!picked' + '.length) {', 'if (false) {', 'an empty catalogue is refused'],
+  ['MGD-3', MG, 'only.includes(m.n) : ' + 'true));', 'only.includes(m.n) : false));', 'no argument picks every mutant'],
+  ['MGD-4', MG, "tp: (m) => m.suite " + "=== 'third-party'", "tp: (m) => m.suite !== 'third-party'", 'tp picks the third_party_signals catalogue'],
+  ['MGD-5', MG, 'only.length ? ' + 'only.includes(m.n)', 'only.length ? !only.includes(m.n)', 'numbers pick exactly those ATQ-periferia mutants'],
+  // the selection line the probe copies anchor on moved: the test must say so, not test nothing
+  ['MGD-6', MG, 'const rows = [' + '];', 'const rows = [ ];', 'the probe copies of the runner found their anchors'],
+];
+
 const SUITES = {
   properties: ['node', 'scripts/test-properties.mjs'],
   'third-party': ['node', 'scripts/test-thirdparty.mjs'],
+  'mutants-guard': ['node', 'scripts/test-mutants-guard.mjs'],
 };
 const ALL = [
   ...M.map(([file, old, neu, tests, opt], i) => ({ id: `ATQ-periferia-${i + 1}`, n: i + 1, file, old, neu, tests, opt, suite: 'properties' })),
   ...TPM.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'third-party' })),
+  ...MGD.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'mutants-guard' })),
 ];
+// A named catalogue runs alone; every other argument must be the number of an ATQ-periferia mutant.
+// Anything else is refused, and so is a run that picks no mutant: `0 mutants` and exit 0 is a green
+// that proves nothing (a catalogue name dropped in a merge would read as Number('xx') = NaN).
+const NAMED = { tp: (m) => m.suite === 'third-party', mg: (m) => m.suite === 'mutants-guard' };
 const args = process.argv.slice(2);
-const tpOnly = args.includes('tp');
-const only = args.filter((a) => a !== 'tp').map(Number);
-const picked = ALL.filter((m) => (tpOnly ? m.suite === 'third-party' : only.length ? only.includes(m.n) : true));
+const named = args.filter((a) => Object.hasOwn(NAMED, a));
+const only = args.filter((a) => !Object.hasOwn(NAMED, a)).map(Number);
+const unknown = args.filter((a) => !Object.hasOwn(NAMED, a) && !ALL.some((m) => m.n !== undefined && m.n === Number(a)));
+if (unknown.length) { console.error(`unknown argument: ${unknown.join(' ')} (expected ${Object.keys(NAMED).join(', ')} or an ATQ-periferia number)`); process.exit(2); }
+const picked = ALL.filter((m) => (named.length ? named.some((k) => NAMED[k](m)) : only.length ? only.includes(m.n) : true));
+if (!picked.length) { console.error('no mutant picked: a run of 0 mutants proves nothing'); process.exit(2); }
 const used = [...new Set(picked.map((m) => m.suite))];
 const rows = [];
 const dead = new Set();   // paired name prefixes with a killed mutant
