@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Mutation catalogue for scripts/test-properties.mjs and scripts/test-thirdparty.mjs — every check
+// Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs and scripts/test-scrub.mjs — every check
 // there names the mutant that must turn it red. A check that stays green on its mutant proves nothing.
 //
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
 //   node scripts/mutants.mjs 7 12       run ATQ-periferia-7 and -12
 //   node scripts/mutants.mjs tp         run the third_party_signals catalogue (TPM-*) only
+//   node scripts/mutants.mjs scr        run the redaction catalogue (SCR-*, scripts/test-scrub.mjs) only
+//   MUTANT_LOG_DIR=<dir>                also write each mutant's suite output to <dir>/<id>.log
 //
 // The tests run against dist/, so every mutant is compiled (tsc) before the suite runs and
 // dist/ is rebuilt from the restored source at the end.
@@ -15,7 +17,7 @@
 //   STALE         `old` does not occur exactly once in the file (the source moved)
 // The source file is restored after every run; the script fails if src/ is left dirty.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const BUILD = ['npx', 'tsc'];
 const T = 'src/text.ts';
@@ -91,7 +93,7 @@ const M = [
   // server.ts — what reaches the agent
   [T, "(k === 'symbol' || k === 'name')", "(k === 'symbol')", 'get_token_info: a symbol and a name chosen by the token'],
   [T, "(k === 'symbol' || k === 'name')", "(k === 'name')", 'get_token_info: a symbol and a name chosen by the token'],
-  [T, "if (typeof x === 'bigint') return x.toString();", "if (typeof x === 'bigint') return Number(x).toString();", 'get_quote: amount "1" is 10^d base units'],
+  [T, "if (typeof y === 'bigint') return y.toString();", "if (typeof y === 'bigint') return Number(y).toString();", 'get_quote: amount "1" is 10^d base units'],
   [S, "typeof err.code === 'string' ? err.code : 'error'", "'error'", ['get_quote: more fractional digits', 'chain id: a node that answers chain 1', 'amounts: amount and amountIn together']],
   [S, 'if (a.amount && a.amountIn) {', 'if (false) {', 'amounts: amount and amountIn together'],
   [S, 'if (!a.amount && !a.amountIn) {', 'if (!a.amount) {', 'faults: between the two sweeps the same node, healthy, quotes'],
@@ -99,23 +101,23 @@ const M = [
   [S, 'stringify({ ok: false, code,', 'stringify({ ok: true, code,', FAULTS],
   // The server scrubs every error once more on its way out. The SDK it is built on already
   // answers without the URL, so whether any check can see this second wall is measured here.
-  [S, 'error: tokenText(scrubUrls(error), 400)', 'error: tokenText(error, 400)', FAULTS, { measure: 'second wall behind the SDK: SURVIVED means no fault in this suite gets a URL past the SDK' }],
+  [S, 'error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'error: tokenText(redact(error, SECRETS) ?? WITHHELD, 400)', FAULTS, { measure: 'second wall behind the SDK: SURVIVED means no fault in this suite gets a URL past the SDK' }],
   // fin-1111, uid 4005 (MCP half): the error envelope is cleaned and capped here, whatever the SDK
   // under it lets through. Measured against @blazephoenix/sdk 1.2.1; once the SDK answers a
   // revert as a revert these two can only be seen by a check that reaches fail() another way.
-  [S, 'error: tokenText(scrubUrls(error), 400)', 'error: scrubUrls(error)', SIM],
-  [S, 'tokenText(scrubUrls(error), 400)', 'tokenText(scrubUrls(error), 4000)', SIM],
+  [S, 'error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'error: scrubUrls(redact(error, SECRETS) ?? WITHHELD)', SIM],
+  [S, 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 4000)', SIM],
   // uid 4194: every string on its way out is cleaned by what it holds, under any key and at any
   // depth; one mutant per sub-class of the class, per vector, and per thing the cleaner must keep.
-  [S, 'text: stringify({ ok: false, code, error: tokenText(scrubUrls(error), 400) })', 'text: JSON.stringify({ ok: false, code, error: scrubUrls(error) })', SIM],
+  [S, 'text: stringify({ ok: false, code, error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400) }, SEAL)', 'text: JSON.stringify({ ok: false, code, error: scrubUrls(redact(error, SECRETS) ?? WITHHELD) })', SIM],
   [T, '    return visibleText(x);\n  }, 2);', '    return x;\n  }, 2);', [KEYS, NEST, ARR, SVS, S2060, SAD, STAG, SCS, SALL]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\p{Variation_Selector}])', [SVS, DIN, HAND]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\u{2060}-\\u{2065}])', [S2060, HAND]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\u{AD}])', [SAD, HAND]],
   [T, "    .replace(/[\\u{E0000}-\\u{E007F}]/gu, '') // tag characters: invisible text a model still reads\n    .replace(/(?![\\t\\n])", '    .replace(/(?![\\t\\n\\u{E0000}-\\u{E007F}])', [STAG, TAG]],
   [T, "    .replace(/\\p{Cs}/gu, ' ');", '    ;', SCS],
-  [T, "if (typeof x !== 'string') return x;", "if (typeof x !== 'string' || /^\\d+$/.test(k)) return x;", ARR],
-  [T, "if (typeof x !== 'string') return x;", "if (typeof x !== 'string' || k === '') return x;", NEST],
+  [T, "if (typeof y !== 'string') return y;", "if (typeof y !== 'string' || /^\\d+$/.test(k)) return y;", ARR],
+  [T, "if (typeof y !== 'string') return y;", "if (typeof y !== 'string' || k === '') return y;", NEST],
   [T, "    if (k === 'reason') return tokenText(x, 200);\n", '', TOK],
   [T, '(?![\\t\\n])', '', LEGIT],
   [T, '    return visibleText(x);', '    return tokenText(x, 1e9);', LEGIT],
@@ -184,26 +186,75 @@ const TPM = [
   ['TPM-29', S, "address: address.describe('the token address to check (0x address)')", "address: z.string().describe('the token address to check (0x address)')", 'tp stdio tools: a malformed address'],
 ];
 
+// scripts/test-scrub.mjs (redaction by the configured secret, src/redact.ts) and the checks of
+// scripts/test-properties.mjs that send the configured URL over stdio. Each fixture case is paired
+// by name: a mutant that stops redacting must turn red every case the fixture changes, one that
+// redacts everything every case whose answer is not the mark. Run them alone with `scr`.
+const R = 'src/redact.ts';
+const SV = JSON.parse(readFileSync('scripts/fixtures/scrub-vectors.json', 'utf8')).cases;
+const cases = (layer, keep) => SV.filter((c) => c.layer === layer && keep(c)).map((c) => `scrub ${layer}: ${c.name}`);
+const SECRET = 'secret: the configured RPC key never reaches the agent';
+const MARK = '[redacted]';
+const SCR = [
+  ['SCR-1', S, 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'tokenText(scrubUrls(error), 400)', SECRET, 'properties'],
+  ['SCR-2', S, 'SECRETS = rpcSecrets(rpc);', '', [SECRET, 'secret: a successful answer that quotes the configured URL is sealed'], 'properties'],
+  ['SCR-3', R, '(a) => [a, unquote(a)].flatMap(jsonForms),', '', 'scrub redact: json-escaped query value F3'],
+  ['SCR-4', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}]$/u', '/^[\\s\\p{Cc}\\p{Cs}]$/u', ['scrub redact: key split by zero width space', 'scrub redact: key split by soft hyphen', 'scrub redact: short segment split by zero width space']],
+  ['SCR-5', R, 'const k = cps(low) === 1 ? low : c;', 'const k = c;', 'scrub redact: upper case'],
+  ['SCR-6', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', '', ['scrub redact: credential of SHORT-1 withholds', 'scrub redact: short password withholds']],
+  ['SCR-7', R, 'if (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b])) {', 'if (a >= 0 || (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b]))) {', ['scrub redact: short segment only where it stands alone', 'scrub redact: short segment with a gap inside a word stays']],
+  ['SCR-8', R, 'if (p.at) longs.add(', 'if (p.at && !p.at) longs.add(', 'scrub redact: basic auth header F5'],
+  ['SCR-9', R, '(a) => quote(unquote(a)),', '', 'scrub redact: percent-encoded segment F2'],
+  ['SCR-10', R, '(a) => [a, unquote(a)].map(html),', '', 'scrub redact: html-escaped query value F4'],
+  ['SCR-11', R, '(a) => [unquote(a)],', '', 'scrub F1: a decoded quote in the path is redacted whole'],
+  ['SCR-12', R, "rpartition(p.netloc, '@')[2] + p.path]", 'p.netloc + p.path]', 'scrub seal: seal: host and path without the user info'],
+  ['SCR-13', R, '    if (!p.host) continue;\n', '', 'scrub seal: seal: a url with no host'],
+  ['SCR-14', T, 'const x = seal(y);', 'const x = y;', 'stringify: the configured URL is sealed'],
+  ['SCR-15', R, 'i = s.sk.indexOf(f, i + f.length);', 'i = -1;', 'scrub redact: key at start and end'],
+  ['SCR-16', R, 'return Object.values(cfg as Record<string, unknown>).flatMap(rpcSecrets);', 'return [];', 'rpcSecrets: every URL'],
+  ['SCR-17', R, 'export function redact(text: string, secrets: readonly string[]): string | null {', 'export function redact(text: string, secrets: readonly string[]): string | null {\n  if (text.length >= 0) return text;', cases('redact', (c) => c.expect !== c.text)],
+  ['SCR-18', R, '  for (const p of byKey) text = alone(text, sk(p));\n  return text;', '  for (const p of byKey) text = alone(text, sk(p));\n  return MARK;', cases('redact', (c) => c.expect !== MARK && c.expect !== null)],
+  ['SCR-19', R, 'return keys.length ? cut(text, keys) : text;', 'return text;', cases('seal', (c) => c.expect !== c.text)],
+  ['SCR-20', R, 'return keys.length ? cut(text, keys) : text;', 'return MARK;', cases('seal', (c) => c.expect !== MARK)],
+  ['SCR-21', 'scripts/fixtures/scrub-vectors.json', '"short": 4', '"short": 5', "scrub: the short length and the mark are the fixture's"],
+  ['SCR-22', 'scripts/fixtures/scrub-vectors.json', '"name": "fragment",\n   "layer": "redact",', '"name": "fragment",\n   "layer": "seal",', 'scrub: the fixture holds'],
+  ['SCR-23', R, 'keys.length ? (s) => cut(s, keys) : (s) => s;', 'keys.length ? (s) => cut(s, keys) : (s) => `${s} `;', 'stringify: without secrets the seal changes nothing'],
+  ['SCR-24', R, 'keys.length ? (s) => cut(s, keys) :', "keys.length ? (s) => cut(s, [...keys, '/v2/']) :", 'stringify: an answer without the URL comes back unchanged'],
+  ['SCR-25', R, "if (typeof cfg === 'string') return cfg.trim() ? [cfg] : [];", "if (typeof cfg === 'string') return [];", ['rpcSecrets: one URL', 'rpcSecrets: every URL']],
+  ['SCR-26', R, '.flatMap(rpcSecrets);\n  }\n  return [];', ".flatMap(rpcSecrets);\n  }\n  return ['undefined'];", 'rpcSecrets: no configuration, no secret'],
+  ['SCR-27', S, 'SEAL = sealer(SECRETS);', '', 'secret: a successful answer that quotes the configured URL is sealed', 'properties'],
+  ['SCR-28', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', 'if (creds.some((c) => cps(sk(c)) <= SHORT)) return null;', 'scrub redact: credential of SHORT is redacted'],
+  ['SCR-29', R, 'for (const s of segs) if (cps(sk(s)) > 0 && cps(sk(s)) < SHORT) shorts.add(s);', '', 'scrub redact: short segment only where it stands alone'],
+  ['SCR-30', R, '/^[A-Za-z0-9]$/.test(c)', '/^[A-Za-z0-9_]$/.test(c)', 'scrub redact: short segment next to an underscore'],
+];
+
 const SUITES = {
   properties: ['node', 'scripts/test-properties.mjs'],
   'third-party': ['node', 'scripts/test-thirdparty.mjs'],
+  scrub: ['node', 'scripts/test-scrub.mjs'],
 };
 const ALL = [
   ...M.map(([file, old, neu, tests, opt], i) => ({ id: `ATQ-periferia-${i + 1}`, n: i + 1, file, old, neu, tests, opt, suite: 'properties' })),
   ...TPM.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'third-party' })),
+  ...SCR.map(([id, file, old, neu, tests, suite = 'scrub']) => ({ id, file, old, neu, tests, suite, scr: true })),
 ];
 const args = process.argv.slice(2);
 const tpOnly = args.includes('tp');
-const only = args.filter((a) => a !== 'tp').map(Number);
-const picked = ALL.filter((m) => (tpOnly ? m.suite === 'third-party' : only.length ? only.includes(m.n) : true));
-const used = [...new Set(picked.map((m) => m.suite))];
+const scrOnly = args.includes('scr');
+const only = args.filter((a) => a !== 'tp' && a !== 'scr').map(Number);
+const picked = ALL.filter((m) => (tpOnly ? m.suite === 'third-party' : scrOnly ? m.scr : only.length ? only.includes(m.n) : true));
+// `scr` measures completeness on scripts/test-scrub.mjs only: its stdio checks sit in the
+// properties suite, whose other checks belong to the ATQ-periferia catalogue.
+const used = scrOnly ? ['scrub'] : [...new Set(picked.map((m) => m.suite))];
+const logDir = process.env.MUTANT_LOG_DIR;
+if (logDir) mkdirSync(logDir, { recursive: true });
 const rows = [];
 const dead = new Set();   // paired name prefixes with a killed mutant
 const build = () => spawnSync(BUILD[0], BUILD.slice(1), { encoding: 'utf8', timeout: 180_000 });
 const suite = (name) => spawnSync(SUITES[name][0], SUITES[name].slice(1), { encoding: 'utf8', timeout: 180_000 });
 const summary = (name, failed = '\\d+') => new RegExp(`^${name}: \\d+ passed, ${failed} failed$`, 'm');
 if (build().status !== 0) { console.error('the clean source does not build'); process.exit(2); }
-// Completeness is measured on a full run (no args) or on `tp`; a run by number skips it.
+// Completeness is measured on a full run (no args), on `tp` or on `scr`; a run by number skips it.
 const complete = !only.length;
 const clean = {};
 for (const name of complete ? used : []) {
@@ -226,6 +277,7 @@ for (const { id, file, old, neu, tests, opt, suite: sname } of picked) {
       if (b.status !== 0) { verdict = 'INCONCLUSIVE'; note = `the mutant does not build: ${`${b.stdout}`.trim().split('\n')[0]?.slice(0, 160)}`; } else {
         const run = suite(sname);
         const text = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+        if (logDir) writeFileSync(`${logDir}/${id}.log`, `MUTANT ${id} in ${file}\n--- ${old}\n+++ ${neu}\npaired: ${names.join(' | ')}\n\n${text}`);
         const red = text.split('\n').filter((l) => l.startsWith('  ✗ ')).map((l) => l.slice(4));
         const reached = summary(sname).test(text);
         const hit = names.filter((n) => red.some((l) => l.startsWith(n)));
