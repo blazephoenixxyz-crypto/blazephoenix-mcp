@@ -238,7 +238,7 @@ async function main() {
         + 'BlazePhoenix Router of this chain and version (from the SDK registry, never from the transaction), value is 0, the selector is '
         + 'swapExactIn, the bytes are its canonical encoding (the exact Base Builder Code suffix removed once), amountIn and recipient are '
         + 'the ones asked, the recipient is not the zero address, the encoded minimum is at least minOut and at least 1, the deadline is '
-        + 'within the next 3600 s (or exactly `deadline` when given), and the route runs from tokenIn to tokenOut. No RPC call: it does '
+        + 'within the next 3600 s (and equal to `deadline` when given), and the route runs from tokenIn to tokenOut. No RPC call: it does '
         + 'not price the swap (get_quote does), and simulate_swap from the paying address exercises the token transfer.',
       inputSchema: strict({
         chain: z.union([z.string(), z.number()]).describe('base | eth | optimism | arbitrum | robinhood, or a numeric chain id'),

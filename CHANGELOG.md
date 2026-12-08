@@ -26,9 +26,9 @@
   own `to`), the value is 0, the bytes are the canonical `swapExactIn` encoding (the exact Base
   Builder Code suffix removed once; trailing bytes and dirty words are refused), `amountIn` and
   `recipient` are the ones asked, the recipient is not the zero address, the encoded minimum is at
-  least `minOut` and at least 1, the deadline is within the next 3600 s (or exactly `deadline`)
-  and the route runs from `tokenIn` to `tokenOut`. Held case by case to the Hermes plugin's
-  verifier: `scripts/fixtures/verify-vectors.json`.
+  least `minOut` and at least 1, the deadline is within the next 3600 s (and equal to `deadline`
+  when supplied) and the route runs from `tokenIn` to `tokenOut`. Held case by case to the Hermes
+  plugin's verifier: `scripts/fixtures/verify-vectors.json`.
 - `get_token_info` answers `lookalike` next to the symbol and the name: `suspicious`, and for each
   of the two the reasons (hidden characters, mixed scripts, letters that copy ASCII ones,
   compatibility forms), the scripts and the ASCII skeleton. It is the SDK's own reading
