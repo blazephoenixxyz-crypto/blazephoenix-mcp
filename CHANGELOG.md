@@ -14,6 +14,8 @@
   input schema, before any quote or RPC call. The Router does not refuse it and `tokenOut` sent there
   is burned; the hosted API already refuses it (`bad_recipient`). Any other address, `0x…01` included,
   is unchanged.
+- `third_party_signals`: a StockGuard NAV of zero or below reads `no_nav` (with the symbol), as in
+  the SDK, instead of `ok` with a premium computed against it. The smallest positive NAV is unchanged.
 
 ## 1.5.0
 

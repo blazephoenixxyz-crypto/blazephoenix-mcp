@@ -185,6 +185,20 @@ console.log('failures');
   const s = await tp.stockGuardNav({ chainId: 8453, address: AAPL },
     { fetch: fake({ status: 200, body: { ...boardOk, rows: boardOk.rows.map((x) => ({ ...x, navUsd: String(x.navUsd) })) } }, []) });
   check('tp failure: a NAV that is not a finite number reads no_nav, never ok', s.status === 'no_nav' && s.navUsd === null, JSON.stringify([s.status, s.navUsd]));
+  // A NAV of zero or below is not a reference price: no_nav, as the SDK reads it (thirdParty.ts,
+  // navUsd <= 0), never ok with a premium against it. Red at eebf308 (all four read ok). The smallest
+  // positive double is the first NAV past the boundary and still reads ok.
+  const navAt = async (navUsd) => tp.stockGuardNav({ chainId: 8453, address: AAPL },
+    { fetch: fake({ status: 200, body: { ...boardOk, rows: boardOk.rows.map((x) => ({ ...x, navUsd })) } }, []) });
+  const sym = boardOk.rows.find((x) => x.address.toLowerCase() === AAPL.toLowerCase())?.symbol;
+  const nonPos = [];
+  for (const v of [0, -0, -Number.MIN_VALUE, -1, -1e308]) {
+    const n = await navAt(v);
+    if (n.status !== 'no_nav' || n.navUsd !== null || n.premiumBps !== null || n.dexUsd !== null || n.symbol !== sym) nonPos.push(`${v}: ${JSON.stringify([n.status, n.navUsd, n.premiumBps, n.symbol])}`);
+  }
+  check('tp nav non-positive: a NAV of zero or below reads no_nav with its symbol, never ok', nonPos.length === 0, nonPos.join(' | '));
+  const tiny = await navAt(Number.MIN_VALUE);
+  check('tp nav non-positive: the smallest positive NAV still reads ok', tiny.status === 'ok' && tiny.navUsd === Number.MIN_VALUE, JSON.stringify([tiny.status, tiny.navUsd]));
 }
 
 {
