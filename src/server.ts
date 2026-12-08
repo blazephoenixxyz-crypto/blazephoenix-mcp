@@ -23,6 +23,7 @@ import { scrubUrls, stringify, THIRD_PARTY_TOOL_DESCRIPTION, tokenText } from '.
 import { thirdPartySignals } from './thirdParty.js';
 import { failedTransport, transportOver, xrayToken } from './xray.js';
 import { findTokenTool, onchainDiscovery, resolveSources, SOURCES } from './find.js';
+import { verifyCalldata } from './verify.js';
 import type { Transport } from '@blazephoenix/sdk/xray';
 
 const VERSION = '1.5.0';
@@ -209,6 +210,49 @@ async function main() {
         refuseBzpx({ tokenIn: a.tokenIn, tokenOut: a.tokenOut });
         requireAmount(a);
         return client.buildSwap(asSwap(a));
+      }),
+  );
+
+  const uint = z.string().regex(/^\d+$/, 'expected an integer string in base units');
+  server.registerTool(
+    'verify_calldata',
+    {
+      title: 'Verify swap calldata from elsewhere',
+      description:
+        'Check unsigned swapExactIn calldata that did not come from build_swap (a hosted decode_quote, another tool, a wallet prompt) '
+        + 'against what you asked for, before you sign it. Refused (calldata_mismatch, every field that disagrees) unless: to is the '
+        + 'BlazePhoenix Router of this chain and version (from the SDK registry, never from the transaction), value is 0, the selector is '
+        + 'swapExactIn, the bytes are its canonical encoding (the exact Base Builder Code suffix removed once), amountIn and recipient are '
+        + 'the ones asked, the recipient is not the zero address, the encoded minimum is at least minOut and at least 1, the deadline is '
+        + 'within the next 3600 s (or exactly `deadline` when given), and the route runs from tokenIn to tokenOut. No RPC call: it does '
+        + 'not price the swap (get_quote does), and simulate_swap from the paying address exercises the token transfer.',
+      inputSchema: strict({
+        chain: z.union([z.string(), z.number()]).describe('base | eth | optimism | arbitrum | robinhood, or a numeric chain id'),
+        version: quoteShape.version,
+        to: address.describe('the transaction to field, as received'),
+        data: z.string().regex(/^0x(?:[0-9a-fA-F]{2})+$/, 'expected 0x-prefixed hex bytes').describe('the transaction data, as received'),
+        value: z.string().regex(/^(?:0x[0-9a-fA-F]+|\d+)$/, 'expected a decimal or 0x hex integer').optional().describe('the transaction value in wei, as received; default 0'),
+        tokenIn: address.describe('the token you pay (0x address)'),
+        tokenOut: address.describe('the token you receive (0x address)'),
+        amountIn: uint.describe('the input amount you asked for, in base units'),
+        recipient: address.describe('who must receive tokenOut'),
+        minOut: uint.describe('the least output you accept, in base units of tokenOut'),
+        deadline: uint.optional().describe('optional: the exact deadline (unix seconds) the calldata must carry'),
+      }),
+      annotations: { ...readOnly, title: 'Verify swap calldata from elsewhere' },
+    },
+    async (a) =>
+      run(async () => {
+        const chainId = resolveChain(a.chain);
+        const { contracts } = await client.resolveDeployment({ chain: chainId, version: a.version });
+        return verifyCalldata(chainId, contracts.router, { to: a.to, data: a.data, value: a.value }, {
+          tokenIn: a.tokenIn,
+          tokenOut: a.tokenOut,
+          amountIn: BigInt(a.amountIn),
+          recipient: a.recipient,
+          minOut: BigInt(a.minOut),
+          deadline: a.deadline === undefined ? undefined : BigInt(a.deadline),
+        }, BigInt(Math.floor(Date.now() / 1000)));
       }),
   );
 

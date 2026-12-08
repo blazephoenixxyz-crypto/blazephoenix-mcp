@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- `verify_calldata`: a new read-only tool that checks unsigned `swapExactIn` calldata that did not
+  come from `build_swap` (a hosted `decode_quote`, another tool, a wallet prompt) before you sign
+  it, with no RPC call. It is refused with `calldata_mismatch`, naming every field that disagrees,
+  unless `to` is the Router of the chain and version from the SDK registry (never the transaction's
+  own `to`), the value is 0, the bytes are the canonical `swapExactIn` encoding (the exact Base
+  Builder Code suffix removed once; trailing bytes and dirty words are refused), `amountIn` and
+  `recipient` are the ones asked, the recipient is not the zero address, the encoded minimum is at
+  least `minOut` and at least 1, the deadline is within the next 3600 s (or exactly `deadline`)
+  and the route runs from `tokenIn` to `tokenOut`. Held case by case to the Hermes plugin's
+  verifier: `scripts/fixtures/verify-vectors.json`.
+
 ## 1.5.0
 
 - `third_party_signals`: optional extra checks on a token address by two independent teams, read
