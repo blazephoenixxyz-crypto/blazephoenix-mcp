@@ -173,6 +173,35 @@ console.log('failures');
   const h = await bounded(tp.thirdPartySignals({ chainId: 8453, address: AAPL }, { fetch: hangBody, timeoutMs: 50 }));
   if (h === 'HUNG' || h.issuer.status !== 'unavailable' || h.nav.status !== 'unavailable' || Date.now() - t0 > 1000) bad ??= `hanging body: ${JSON.stringify(h === 'HUNG' ? h : [h.issuer.status, h.nav.status])}`;
   check('tp failure: throw, HTML, null, array, wrong form, non-200 and a hanging body read unavailable', !bad, bad);
+  // An answer past the cap (2,000,000 characters, as in the SDK) reads unavailable, however fast
+  // it comes: the deadline here is 60 s away, so only the cap can stop it. A streamed body is
+  // dropped once past the cap, before it is all read; a body with only text() is checked whole.
+  const CAP = 2_000_000;
+  const CHUNK = 65536;
+  const padded = (n) => { const j = JSON.stringify(posListed); return j + ' '.repeat(n - j.length); };
+  const streamed = (text, pulls) => async () => {
+    const bytes = new TextEncoder().encode(text);
+    let at = 0;
+    return { status: 200, text: async () => text, body: { getReader: () => ({
+      read: async () => { pulls.n++; if (at >= bytes.length) return { done: true }; at += CHUNK; return { done: false, value: bytes.subarray(at - CHUNK, at) }; },
+      cancel: async () => { pulls.cancelled = true; },
+    }) } };
+  };
+  const whole = (text) => async () => ({ status: 200, text: async () => text });
+  const pos = (fetch) => bounded(tp.proofOfStockIssuer({ chainId: 8453, address: AAPL }, { fetch, timeoutMs: 60_000 }), 20_000);
+  const huge = { n: 0 };
+  const capped = { streamHuge: await pos(streamed(padded(4 * CAP), huge)), streamOver: await pos(streamed(padded(CAP + 1), { n: 0 })),
+    streamAt: await pos(streamed(padded(CAP), { n: 0 })), wholeOver: await pos(whole(padded(CAP + 1))), wholeAt: await pos(whole(padded(CAP))) };
+  const st = Object.fromEntries(Object.entries(capped).map(([k, v]) => [k, v?.status ?? v]));
+  check('tp body cap: an answer past 2,000,000 characters reads unavailable, streamed or whole; one of exactly 2,000,000 is read',
+    st.streamHuge === 'unavailable' && st.streamOver === 'unavailable' && st.wholeOver === 'unavailable' && st.streamAt === 'listed' && st.wholeAt === 'listed',
+    JSON.stringify(st));
+  check('tp body cap: a streamed answer is dropped once past the cap, before it is all read',
+    huge.n <= Math.ceil(CAP / CHUNK) + 1 && huge.cancelled === true, JSON.stringify(huge));
+  const stall = { n: 0 };
+  const stalled = await bounded(tp.proofOfStockIssuer({ chainId: 8453, address: AAPL }, { timeoutMs: 50, fetch: async () => ({ status: 200, text: () => new Promise(() => {}),
+    body: { getReader: () => ({ read: () => { stall.n++; return new Promise(() => {}); }, cancel: async () => { stall.cancelled = true; } }) } }) }));
+  check('tp body cap: the deadline cancels a streamed answer that stalls', stalled?.status === 'unavailable' && stall.cancelled === true, JSON.stringify([stalled?.status ?? stalled, stall]));
   // one provider down, the other answers
   const calls = [];
   const r = await tp.thirdPartySignals({ chainId: 8453, address: AAPL },

@@ -16,6 +16,9 @@
   is unchanged.
 - `third_party_signals`: a StockGuard NAV of zero or below reads `no_nav` (with the symbol), as in
   the SDK, instead of `ok` with a premium computed against it. The smallest positive NAV is unchanged.
+- `third_party_signals`: an answer from either provider is read up to 2,000,000 characters, the same
+  cap as the SDK's. A streamed body is read in chunks and dropped once past the cap, before it is all
+  buffered; past it the signal is `unavailable`. The deadline also cancels a body still being read.
 
 ## 1.5.0
 
