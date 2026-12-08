@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs, scripts/test-scrub.mjs, scripts/test-verify.mjs and scripts/test-lookalike.mjs — every check
+// Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs, scripts/test-scrub.mjs,
+// scripts/test-verify.mjs, scripts/test-lookalike.mjs and scripts/test-mutants-guard.mjs — every check
 // there names the mutant that must turn it red. A check that stays green on its mutant proves nothing.
 //
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
@@ -9,6 +10,10 @@
 //   MUTANT_LOG_DIR=<dir>                also write each mutant's suite output to <dir>/<id>.log
 //   node scripts/mutants.mjs vc         run the verify_calldata catalogue (VC-*) only
 //   node scripts/mutants.mjs la         run the get_token_info look-alike catalogue (LA-*) only
+//   node scripts/mutants.mjs mg         run the runner's own guards (MGD-*) only
+//   node scripts/mutants.mjs shard=K/N  run shard K of N of the selection (CI runs N shards in a matrix)
+// Any other argument, or a run that picks no mutant, exits 2 before anything is built
+// (scripts/test-mutants-guard.mjs; CI runs every catalogue in its own job).
 //
 // The tests run against dist/, so every mutant is compiled (tsc) before the suite runs and
 // dist/ is rebuilt from the restored source at the end.
@@ -316,12 +321,34 @@ const LA = [
   ['LA-7', LAF, '"skeleton": "WRAPPEDETHER"', '"skeleton": "WRAPPEDETHEP"', ['lookalike fixture sha256', 'lookalike: the installed SDK gives every fixture report']],
 ];
 
+// The runner's own guards (scripts/test-mutants-guard.mjs). The target is this file, so every `old`
+// is split in two here: written whole, it would occur twice and read as STALE.
+const MG = 'scripts/mutants.mjs';
+const GUNK = ['a catalogue name that does not exist is refused', 'a number that names no ATQ-periferia mutant is refused', 'a known number next to an unknown name is still refused'];
+const MGD = [
+  ['MGD-1', MG, 'if (unknown' + '.length) {', 'if (false) {', GUNK],
+  ['MGD-2', MG, 'if (!picked' + '.length) {', 'if (false) {', ['an empty catalogue is refused', 'a shard that picks no mutant is refused']],
+  ['MGD-3', MG, 'only.includes(m.n) : ' + 'true));', 'only.includes(m.n) : false));', 'no argument picks every mutant'],
+  ['MGD-4', MG, "tp: (m) => m.suite " + "=== 'third-party'", "tp: (m) => m.suite !== 'third-party'", 'tp picks the third_party_signals catalogue'],
+  ['MGD-5', MG, 'only.length ? ' + 'only.includes(m.n)', 'only.length ? !only.includes(m.n)', 'numbers pick exactly those ATQ-periferia mutants'],
+  // the selection line the probe copies anchor on moved: the test must say so, not test nothing
+  ['MGD-6', MG, 'const rows = [' + '];', 'const rows = [ ];', 'the probe copies of the runner found their anchors'],
+  // shard=K/N: the CI matrix runs N shards, and only their union is the catalogue
+  ['MGD-7', MG, 'i % shard.n === ' + 'shard.k - 1', 'i % shard.n === 0', 'the shards of N partition the selection'],
+  ['MGD-8', MG, 'if (shardArgs.length && ' + '!shard) {', 'if (false) {', 'a malformed or repeated shard is refused'],
+  ['MGD-9', MG, 'Number(spec[1]) <= ' + 'Number(spec[2])', 'true', 'a malformed or repeated shard is refused'],
+  ['MGD-10', MG, 'shardArgs.length === ' + '1 ?', 'shardArgs.length >= 1 ?', 'a malformed or repeated shard is refused'],
+  ['MGD-11', MG, '!picked.includes(m) && ' + '!m.opt?.measure', '!picked.includes(m)', 'a shard credits the checks of the other shards'],
+  ['MGD-12', MG, 'new Set(selected' + '.map((m) => (named', 'new Set(picked.map((m) => (named', 'a shard measures completeness on every suite of the selection'],
+];
+
 const SUITES = {
   properties: ['node', 'scripts/test-properties.mjs'],
   'third-party': ['node', 'scripts/test-thirdparty.mjs'],
   scrub: ['node', 'scripts/test-scrub.mjs'],
   verify: ['node', 'scripts/test-verify.mjs'],
   lookalike: ['node', 'scripts/test-lookalike.mjs'],
+  'mutants-guard': ['node', 'scripts/test-mutants-guard.mjs'],
 };
 const ALL = [
   ...M.map(([file, old, neu, tests, opt], i) => ({ id: `ATQ-periferia-${i + 1}`, n: i + 1, file, old, neu, tests, opt, suite: 'properties' })),
@@ -329,27 +356,49 @@ const ALL = [
   ...SCR.map(([id, file, old, neu, tests, suite = 'scrub']) => ({ id, file, old, neu, tests, suite, scr: true })),
   ...VC.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'verify' })),
   ...LA.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'lookalike' })),
+  ...MGD.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'mutants-guard' })),
 ];
+// A named catalogue runs alone; every other argument must be the number of an ATQ-periferia mutant.
+// Anything else is refused, and so is a run that picks no mutant: `0 mutants` and exit 0 is a green
+// that proves nothing (a catalogue name dropped in a merge would read as Number('xx') = NaN).
+const NAMED = {
+  tp: (m) => m.suite === 'third-party',
+  scr: (m) => m.scr,
+  vc: (m) => m.suite === 'verify',
+  la: (m) => m.suite === 'lookalike',
+  mg: (m) => m.suite === 'mutants-guard',
+};
 const args = process.argv.slice(2);
-const tpOnly = args.includes('tp');
-const scrOnly = args.includes('scr');
-const vcOnly = args.includes('vc');
-const laOnly = args.includes('la');
-const only = args.filter((a) => a !== 'tp' && a !== 'scr' && a !== 'vc' && a !== 'la').map(Number);
-const picked = ALL.filter((m) => (tpOnly || scrOnly || vcOnly || laOnly ? (tpOnly && m.suite === 'third-party') || (scrOnly && m.scr) || (vcOnly && m.suite === 'verify') || (laOnly && m.suite === 'lookalike')
-  : only.length ? only.includes(m.n) : true));
+// `shard=K/N` (CI matrix job K of N) keeps every N-th mutant of the selection, from the K-th: the N
+// shards are disjoint and together they are the selection. A malformed or repeated shard is refused.
+const shardArgs = args.filter((a) => a.startsWith('shard='));
+const spec = shardArgs.length === 1 ? shardArgs[0].match(/^shard=([1-9][0-9]*)\/([1-9][0-9]*)$/) : null;
+const shard = spec && Number(spec[1]) <= Number(spec[2]) ? { k: Number(spec[1]), n: Number(spec[2]) } : null;
+if (shardArgs.length && !shard) { console.error(`bad shard: ${shardArgs.join(' ')} (expected one shard=K/N with 1 <= K <= N)`); process.exit(2); }
+const rest = args.filter((a) => !a.startsWith('shard='));
+const named = rest.filter((a) => Object.hasOwn(NAMED, a));
+const only = rest.filter((a) => !Object.hasOwn(NAMED, a)).map(Number);
+const unknown = rest.filter((a) => !Object.hasOwn(NAMED, a) && !ALL.some((m) => m.n !== undefined && m.n === Number(a)));
+if (unknown.length) { console.error(`unknown argument: ${unknown.join(' ')} (expected ${Object.keys(NAMED).join(', ')} or an ATQ-periferia number)`); process.exit(2); }
+const selected = ALL.filter((m) => (named.length ? named.some((k) => NAMED[k](m)) : only.length ? only.includes(m.n) : true));
+const picked = shard ? selected.filter((m, i) => i % shard.n === shard.k - 1) : selected;
+if (!picked.length) { console.error('no mutant picked: a run of 0 mutants proves nothing'); process.exit(2); }
 // `scr` measures completeness on scripts/test-scrub.mjs only: its stdio checks sit in the
 // properties suite, whose other checks belong to the ATQ-periferia catalogue.
-const used = [...new Set(picked.map((m) => (scrOnly && m.scr ? 'scrub' : m.suite)))];
+// A shard measures completeness like the whole selection: every suite of the selection, and the checks
+// paired with another shard's mutants are credited (that shard fails if one of them lives). A measured
+// mutant may live and pass, so its checks are never credited: a shard fails closed, never open.
+const used = [...new Set(selected.map((m) => (named.includes('scr') && m.scr ? 'scrub' : m.suite)))];
+const credited = selected.filter((m) => !picked.includes(m) && !m.opt?.measure);
 const logDir = process.env.MUTANT_LOG_DIR;
 if (logDir) mkdirSync(logDir, { recursive: true });
 const rows = [];
-const dead = new Set();   // paired name prefixes with a killed mutant
+const dead = new Set(credited.flatMap((m) => [m.tests].flat()));   // paired name prefixes with a killed mutant
 const build = () => spawnSync(BUILD[0], BUILD.slice(1), { encoding: 'utf8', timeout: 180_000 });
 const suite = (name) => spawnSync(SUITES[name][0], SUITES[name].slice(1), { encoding: 'utf8', timeout: 180_000 });
 const summary = (name, failed = '\\d+') => new RegExp(`^${name}: \\d+ passed, ${failed} failed$`, 'm');
 if (build().status !== 0) { console.error('the clean source does not build'); process.exit(2); }
-// Completeness is measured on a full run (no args), on `tp` or on `scr`; a run by number skips it.
+// Completeness is measured on a full run (no args), on a named catalogue, and on a shard of those; a run by number skips it.
 const complete = !only.length;
 const clean = {};
 for (const name of complete ? used : []) {
@@ -393,6 +442,6 @@ const n = (v) => rows.filter((r) => r.verdict === v).length;
 console.log(`\n${rows.length} mutants: ${n('KILLED')} killed, ${n('SURVIVED')} survived, ${n('INCONCLUSIVE')} inconclusive, ${n('STALE')} stale, measured ${n('MEASURED-KILLED')} killed / ${n('MEASURED-SURVIVED')} survived`);
 // Completeness: every check of the clean run must be the paired check of a killed mutant.
 const orphans = Object.values(clean).flatMap((t) => t.split('\n')).filter((l) => l.startsWith('  ✓ ')).map((l) => l.slice(4)).filter((c) => ![...dead].some((p) => c.startsWith(p)));
-if (complete) console.log(`checks without a dead mutant (${used.join(', ')}): ${orphans.length}${orphans.map((o) => `\n  - ${o}`).join('')}`);
+if (complete) console.log(`checks without a dead mutant (${used.join(', ')}${shard ? `; shard ${shard.k}/${shard.n} of ${selected.length}, the checks of ${credited.length} mutants of the other shards credited` : ''}): ${orphans.length}${orphans.map((o) => `\n  - ${o}`).join('')}`);
 if (!rebuilt || dirty || marker) { console.error(`not clean after the run (rebuilt: ${rebuilt}):\n${dirty}\n${marker}`); process.exit(2); }
 process.exit(rows.every((r) => r.verdict === 'KILLED' || r.verdict.startsWith('MEASURED-')) && orphans.length === 0 ? 0 : 1);
