@@ -182,6 +182,10 @@ const TPM = [
   ['TPM-41', P, '    if (b.chain !== c.chain || ', '    if (b.listed === true) if (b.chain !== c.chain || ', 'tp golden Proof of Stock: every fixture case'],
   ['TPM-42', 'scripts/fixtures/thirdparty-golden.json', '"generated": "2026-11-30"', '"generated": "2026-11-31"', 'tp golden fixture sha256'],
   ['TPM-29', S, "address: address.describe('the token address to check (0x address)')", "address: z.string().describe('the token address to check (0x address)')", 'tp stdio tools: a malformed address'],
+  // navUsd <= 0 reads no_nav (as the SDK): the guard, its boundary at zero, and the first positive NAV.
+  ['TPM-48', P, ' || row.navUsd <= 0) {', ') {', 'tp nav non-positive: a NAV of zero or below'],
+  ['TPM-49', P, ' || row.navUsd <= 0) {', ' || row.navUsd < 0) {', 'tp nav non-positive: a NAV of zero or below'],
+  ['TPM-50', P, ' || row.navUsd <= 0) {', ' || row.navUsd <= Number.MIN_VALUE) {', 'tp nav non-positive: the smallest positive NAV'],
 ];
 
 const SUITES = {

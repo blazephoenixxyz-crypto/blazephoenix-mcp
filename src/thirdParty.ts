@@ -169,7 +169,8 @@ export async function stockGuardNav(input: ThirdPartyInput, o: ThirdPartyOptions
     const row = board.rows.find((r): r is Record<string, unknown> =>
       isObj(r) && typeof r.address === 'string' && r.address.toLowerCase() === want);
     const checkedAt = iso(board.generatedAt);
-    if (!row || row.status !== 'OK' || !finite(row.navUsd)) {
+    // A NAV of zero or below is no reference price: no_nav, as the SDK reads it.
+    if (!row || row.status !== 'OK' || !finite(row.navUsd) || row.navUsd <= 0) {
       return { ...base, status: 'no_nav', ...none, symbol: row ? text(row.symbol) : null, checkedAt };
     }
     const flags = Array.isArray(row.flags) ? row.flags : [];

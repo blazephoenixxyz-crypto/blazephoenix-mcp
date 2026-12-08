@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `third_party_signals`: a StockGuard NAV of zero or below reads `no_nav` (with the symbol), as in
+  the SDK, instead of `ok` with a premium computed against it. The smallest positive NAV is unchanged.
+
 ## 1.5.0
 
 - `third_party_signals`: optional extra checks on a token address by two independent teams, read
