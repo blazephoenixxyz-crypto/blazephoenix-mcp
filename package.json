@@ -20,7 +20,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test.mjs && node scripts/test-properties.mjs && node scripts/test-scrub.mjs && node scripts/test-find.mjs && node scripts/test-thirdparty.mjs && node scripts/test-xray.mjs && node scripts/test-verify.mjs",
+    "test": "node scripts/test.mjs && node scripts/test-properties.mjs && node scripts/test-scrub.mjs && node scripts/test-find.mjs && node scripts/test-thirdparty.mjs && node scripts/test-xray.mjs && node scripts/test-verify.mjs && node scripts/test-lookalike.mjs",
     "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "dependencies": {

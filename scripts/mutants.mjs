@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs, scripts/test-scrub.mjs and scripts/test-verify.mjs — every check
+// Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs, scripts/test-scrub.mjs, scripts/test-verify.mjs and scripts/test-lookalike.mjs — every check
 // there names the mutant that must turn it red. A check that stays green on its mutant proves nothing.
 //
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
@@ -8,6 +8,7 @@
 //   node scripts/mutants.mjs scr        run the redaction catalogue (SCR-*, scripts/test-scrub.mjs) only
 //   MUTANT_LOG_DIR=<dir>                also write each mutant's suite output to <dir>/<id>.log
 //   node scripts/mutants.mjs vc         run the verify_calldata catalogue (VC-*) only
+//   node scripts/mutants.mjs la         run the get_token_info look-alike catalogue (LA-*) only
 //
 // The tests run against dist/, so every mutant is compiled (tsc) before the suite runs and
 // dist/ is rebuilt from the restored source at the end.
@@ -293,24 +294,49 @@ const VC = [
     ['verify fixture sha256', 'verify: the Base Builder Code suffix is the same bytes in the SDK and in Hermes']],
 ];
 
+// get_token_info look-alike (uid 8031): the reading is the SDK's, so the mutants are on the wiring
+// (what is read, where it lands, how the two verdicts join) and on the pinned fixture.
+const LAF = 'scripts/fixtures/lookalike-vectors.json';
+const LAC = JSON.parse(readFileSync(LAF, 'utf8')).cases;
+const LS = (...names) => names.map((n) => `lookalike stdio symbol: ${n}`);
+const LN = (...names) => names.map((n) => `lookalike stdio name: ${n}`);
+const LSUS = LAC.filter((c) => c.report.suspicious).map((c) => c.name);
+const LPLAIN = LAC.filter((c) => !c.report.suspicious).map((c) => c.name);
+const LHIDDEN = ['a zero-width space inside', 'a tag character inside', 'a right-to-left override at the end', 'a soft hyphen inside', 'a control character at the start'];
+const LA = [
+  ['LA-1', S, 'return { ...info, lookalike: { suspicious: symbol.suspicious || name.suspicious, symbol, name } };', 'return info;',
+    [...LS(...LAC.map((c) => c.name)), ...LN(...LAC.map((c) => c.name))]],
+  ['LA-2', S, 'suspicious: symbol.suspicious || name.suspicious,', 'suspicious: name.suspicious,', LS(...LSUS)],
+  ['LA-3', S, 'suspicious: symbol.suspicious || name.suspicious,', 'suspicious: symbol.suspicious,', LN(...LSUS)],
+  ['LA-4', S, 'suspicious: symbol.suspicious || name.suspicious,', 'suspicious: true,', [...LS(...LPLAIN), ...LN(...LPLAIN)]],
+  // read on the cleaned text (what stringify shows): the hidden characters are gone before the reading
+  ['LA-5', S, 'const symbol = lookalike(info.symbol);', 'const symbol = lookalike(tokenText(info.symbol));', LS(...LHIDDEN)],
+  ['LA-6', S, 'const name = lookalike(info.name);', 'const name = lookalike(info.symbol);', LN(...LSUS)],
+  // one recorded report changed and the pin left alone: the pin and the parity check both see it
+  ['LA-7', LAF, '"skeleton": "WRAPPEDETHER"', '"skeleton": "WRAPPEDETHEP"', ['lookalike fixture sha256', 'lookalike: the installed SDK gives every fixture report']],
+];
+
 const SUITES = {
   properties: ['node', 'scripts/test-properties.mjs'],
   'third-party': ['node', 'scripts/test-thirdparty.mjs'],
   scrub: ['node', 'scripts/test-scrub.mjs'],
   verify: ['node', 'scripts/test-verify.mjs'],
+  lookalike: ['node', 'scripts/test-lookalike.mjs'],
 };
 const ALL = [
   ...M.map(([file, old, neu, tests, opt], i) => ({ id: `ATQ-periferia-${i + 1}`, n: i + 1, file, old, neu, tests, opt, suite: 'properties' })),
   ...TPM.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'third-party' })),
   ...SCR.map(([id, file, old, neu, tests, suite = 'scrub']) => ({ id, file, old, neu, tests, suite, scr: true })),
   ...VC.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'verify' })),
+  ...LA.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'lookalike' })),
 ];
 const args = process.argv.slice(2);
 const tpOnly = args.includes('tp');
 const scrOnly = args.includes('scr');
 const vcOnly = args.includes('vc');
-const only = args.filter((a) => a !== 'tp' && a !== 'scr' && a !== 'vc').map(Number);
-const picked = ALL.filter((m) => (tpOnly || scrOnly || vcOnly ? (tpOnly && m.suite === 'third-party') || (scrOnly && m.scr) || (vcOnly && m.suite === 'verify')
+const laOnly = args.includes('la');
+const only = args.filter((a) => a !== 'tp' && a !== 'scr' && a !== 'vc' && a !== 'la').map(Number);
+const picked = ALL.filter((m) => (tpOnly || scrOnly || vcOnly || laOnly ? (tpOnly && m.suite === 'third-party') || (scrOnly && m.scr) || (vcOnly && m.suite === 'verify') || (laOnly && m.suite === 'lookalike')
   : only.length ? only.includes(m.n) : true));
 // `scr` measures completeness on scripts/test-scrub.mjs only: its stdio checks sit in the
 // properties suite, whose other checks belong to the ATQ-periferia catalogue.

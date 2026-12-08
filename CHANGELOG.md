@@ -29,6 +29,12 @@
   least `minOut` and at least 1, the deadline is within the next 3600 s (or exactly `deadline`)
   and the route runs from `tokenIn` to `tokenOut`. Held case by case to the Hermes plugin's
   verifier: `scripts/fixtures/verify-vectors.json`.
+- `get_token_info` answers `lookalike` next to the symbol and the name: `suspicious`, and for each
+  of the two the reasons (hidden characters, mixed scripts, letters that copy ASCII ones,
+  compatibility forms), the scripts and the ASCII skeleton. It is the SDK's own reading
+  (`@blazephoenix/sdk/find` `lookalike`, the one `find_token` shows), made on the text the
+  contract answered, before it is cleaned for display. Held to
+  `scripts/fixtures/lookalike-vectors.json`, recorded from that SDK function.
 
 ## 1.5.0
 
