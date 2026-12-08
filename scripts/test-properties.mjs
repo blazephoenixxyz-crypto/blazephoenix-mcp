@@ -551,6 +551,11 @@ const pin = await startNode('0x2105');
 const exactReq = (amountIn) => ({ chain: 'base', tokenIn: WETH, tokenOut: USDC, amountIn, exact: true });
 {
   pin.state.block = '0x1234';
+  // The default quote of the same request, answered just before: an unpinned read of the verdict
+  // is served from the SDK's short cache (and SDK 1.9 pins an unpinned quote to a block it reads
+  // itself, the same block here), so only a pinned read makes its own default Quoter read.
+  const { exact: _, ...plain } = exactReq('1100000000000000000');
+  await pin.call('get_quote', plain);
   pin.state.tags = [];
   const r = await pin.call('get_quote', exactReq('1100000000000000000'));
   const reads = pin.state.tags.filter(([f]) => f.startsWith('previewPlan'));
