@@ -14,7 +14,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { BASE_BUILDER_SUFFIX } from '@blazephoenix/sdk';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -93,7 +93,9 @@ for (const [name, rule] of [['another selector', 'selector'], ['truncated by one
 // what the remote document says on the day (version 2 gains addresses when it ships).
 const NETWORK_OFF = "data:text/javascript,globalThis.fetch=async()=>{throw new Error('network is off in this test')}";
 const mcp = new Client({ name: 'bp-mcp-verify', version: '0.0.0' });
-await mcp.connect(new StdioClientTransport({ command: process.execPath, args: ['--import', NETWORK_OFF, server], env: { PATH: process.env.PATH ?? '', BLAZEPHOENIX_RPC_BASE: 'http://127.0.0.1:9' } }));
+// Node 18.0-18.17 has no --import: load the preload, then the server (it starts on import), from -e.
+await mcp.connect(new StdioClientTransport({ command: process.execPath,
+  args: ['--input-type=module', '-e', `await import(${JSON.stringify(NETWORK_OFF)}); await import(${JSON.stringify(pathToFileURL(server).href)});`], env: { PATH: process.env.PATH ?? '', BLAZEPHOENIX_RPC_BASE: 'http://127.0.0.1:9' } }));
 const call = async (args) => {
   let r;
   try { r = await mcp.callTool({ name: 'verify_calldata', arguments: args }); } catch (e) { return { isError: true, text: String(e?.message ?? e) }; }

@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -76,7 +76,9 @@ await new Promise((r) => node.listen(0, '127.0.0.1', r));
 // Encoded: node 20 reads a raw `?` in a data: URL as the start of a query and cuts the source there.
 const NETWORK_OFF = 'data:text/javascript,' + encodeURIComponent("const f=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(String(u?.url??u).startsWith('http://127.0.0.1:'))return f(u,o);throw new Error('network is off in this test')}");
 const mcp = new Client({ name: 'bp-mcp-lookalike', version: '0.0.0' });
-await mcp.connect(new StdioClientTransport({ command: process.execPath, args: ['--import', NETWORK_OFF, server],
+// Node 18.0-18.17 has no --import: load the preload, then the server (it starts on import), from -e.
+await mcp.connect(new StdioClientTransport({ command: process.execPath,
+  args: ['--input-type=module', '-e', `await import(${JSON.stringify(NETWORK_OFF)}); await import(${JSON.stringify(pathToFileURL(server).href)});`],
   env: { PATH: process.env.PATH ?? '', BLAZEPHOENIX_RPC_BASE: `http://127.0.0.1:${node.address().port}` } }));
 const info = async (token) => {
   const r = await mcp.callTool({ name: 'get_token_info', arguments: { chain: 'base', token } });
