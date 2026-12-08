@@ -53,6 +53,10 @@ const XAMT = 'exact quote: amounts that differ along the same path';
 const XSTALE = 'exact quote: the verdict beside the exact output is read in the state';
 const XBN = 'exact quote: a node that fails eth_blockNumber';
 const XDEF = 'exact quote: without chain, the block is read';
+const ZR = 'recipient: build_swap refuses the zero address as recipient';
+const ZF = 'recipient: build_swap refuses the zero address as from';
+const ZS = 'recipient: simulate_swap refuses the zero address';
+const ZONE = 'recipient: 0x…01 as recipient and from is built';
 
 /** [file, old, new, paired check name prefix(es), opt?] — the id is the position, 1-based. */
 const M = [
@@ -132,6 +136,12 @@ const M = [
   [S, 'pathOf(quote.route) !== pathOf(ex.route)', 'stringify(quote.route) !== stringify(ex.route)', XAMT],
   [S, '        } catch (e) {\n          throw Object.assign(new Error(`eth_blockNumber failed', '        } catch (e) {\n          if (e) throw e;\n          throw Object.assign(new Error(`eth_blockNumber failed', XBN],
   [S, 'await client.rpc.defaultChain()', 'resolveChain(a.chain as never)', XDEF],
+  // recipient / from: the zero address is refused at the boundary, per site, and only the zero address.
+  [S, 'address.refine((s) => !/^0x0{40}$/.test(s),', 'address.refine((s) => true || !/^0x0{40}$/.test(s),', [ZR, ZF, ZS]],
+  [S, 'address.refine((s) => !/^0x0{40}$/.test(s),', 'address.refine((s) => !/^0x0{39}/.test(s),', ZONE],
+  [S, "  recipient: party.describe('who receives tokenOut'),", "  recipient: address.describe('who receives tokenOut'),", [ZR, ZS]],
+  [S, "  from: party.optional().describe(", "  from: address.optional().describe(", ZF],
+  [S, "from: party.describe('the account the simulation runs from')", "from: address.describe('the account the simulation runs from')", ZS],
 ];
 
 

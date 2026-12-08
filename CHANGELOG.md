@@ -10,6 +10,10 @@
   withheld. Every string of every answer is also sealed against the configured URLs. The rule and
   its 49 vectors (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`) are shared with
   the Hermes plugin.
+- `build_swap`, `simulate_swap`: the zero address is refused as `recipient` and as `from`, at the
+  input schema, before any quote or RPC call. The Router does not refuse it and `tokenOut` sent there
+  is burned; the hosted API already refuses it (`bad_recipient`). Any other address, `0x…01` included,
+  is unchanged.
 
 ## 1.5.0
 
