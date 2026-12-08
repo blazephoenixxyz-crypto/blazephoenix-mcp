@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs and scripts/test-scrub.mjs — every check
+// Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs, scripts/test-scrub.mjs and scripts/test-verify.mjs — every check
 // there names the mutant that must turn it red. A check that stays green on its mutant proves nothing.
 //
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
@@ -7,6 +7,7 @@
 //   node scripts/mutants.mjs tp         run the third_party_signals catalogue (TPM-*) only
 //   node scripts/mutants.mjs scr        run the redaction catalogue (SCR-*, scripts/test-scrub.mjs) only
 //   MUTANT_LOG_DIR=<dir>                also write each mutant's suite output to <dir>/<id>.log
+//   node scripts/mutants.mjs vc         run the verify_calldata catalogue (VC-*) only
 //
 // The tests run against dist/, so every mutant is compiled (tsc) before the suite runs and
 // dist/ is rebuilt from the restored source at the end.
@@ -248,24 +249,72 @@ const SCR = [
   ['SCR-30', R, '/^[A-Za-z0-9]$/.test(c)', '/^[A-Za-z0-9_]$/.test(c)', 'scrub redact: short segment next to an underscore'],
 ];
 
+// verify_calldata (src/verify.ts, the tool in src/server.ts, the Hermes-judged fixture): one mutant per rule.
+const V = 'src/verify.ts';
+const VV = (...names) => names.map((n) => `verify vector: ${n}`);
+const ACCEPT = VV('plain swapExactIn on Base', 'Base Builder Code suffix, once', 'plain swapExactIn on Optimism', 'to is the Router in lower case',
+  'value 0x0', 'recipient asked in checksum case', 'userMinOut equal to the minimum', 'userMinOut above the minimum', 'minimum 0 asked, 1 encoded',
+  'deadline now + 1', 'deadline now + 3600', 'exact deadline asked, equal', 'two hops that chain');
+const VC = [
+  ['VC-1', V, 'if (tx.to.toLowerCase() !== router.toLowerCase())', 'if (false)', VV('to is not the Router')],
+  ['VC-2', V, 'tx.to.toLowerCase() !== router.toLowerCase()', 'tx.to !== router', VV('to is the Router in lower case')],
+  ['VC-3', V, "if (BigInt(tx.value ?? '0') !== 0n)", 'if (false)', VV('value 1 wei')],
+  ['VC-4', V, "BigInt(tx.value ?? '0') !== 0n", "(tx.value ?? '0') !== '0'", VV('value 0x0')],
+  ['VC-5', V, 'const tagged = chainId === 8453 &&', 'const tagged = false &&', VV('Base Builder Code suffix, once')],
+  ['VC-6', V, 'chainId === 8453 && data.length', 'data.length', VV('Base Builder Code suffix on Optimism')],
+  ['VC-7', V, 'if (tagged) data = data.slice(', 'if (tagged) while (data.endsWith(BASE_BUILDER_SUFFIX.slice(2))) data = data.slice(', VV('Base Builder Code suffix, twice')],
+  ['VC-8', V, 'if (encodeSwapExactIn(d.route', 'if (false && encodeSwapExactIn(d.route', VV('one trailing byte', 'one trailing zero word', 'a dirty recipient word')],
+  ['VC-9', V, 'if (data.slice(0, 10) !== SWAP_EXACT_IN) throw', 'if (false) throw', VV('another selector')],
+  ['VC-10', V, 'throw refuse(`calldata does not decode as swapExactIn: ${', 'throw e; (`calldata does not decode as swapExactIn: ${', VV('truncated by one byte')],
+  ['VC-11', V, 'if (d.amountIn !== want.amountIn) bad.push', 'if (false) bad.push', VV('amountIn one above', 'amountIn one below', 'amountIn and recipient both wrong')],
+  ['VC-12', V, 'd.amountIn !== want.amountIn', 'd.amountIn > want.amountIn', VV('amountIn one below')],
+  ['VC-13', V, 'if (d.recipient.toLowerCase() !== want.recipient.toLowerCase()) bad.push', 'if (false) bad.push', VV('recipient another address', 'amountIn and recipient both wrong')],
+  ['VC-14', V, 'd.recipient.toLowerCase() !== want.recipient.toLowerCase()', 'd.recipient !== want.recipient', VV('plain swapExactIn on Base')],
+  ['VC-15', V, 'else if (ZERO.test(d.recipient)) bad.push', 'else if (false) bad.push', VV('recipient the zero address, asked and encoded')],
+  ['VC-16', V, 'want.minOut > 1n ? want.minOut : 1n', 'want.minOut', VV('minimum 0 asked, 0 encoded')],
+  ['VC-17', V, 'if (d.userMinOut < floor)', 'if (d.userMinOut + 1n < floor)', VV('userMinOut one below the minimum')],
+  ['VC-18', V, 'if (d.userMinOut < floor)', 'if (d.userMinOut <= floor)', VV('userMinOut equal to the minimum')],
+  ['VC-19', V, 'if (want.deadline !== undefined && d.deadline !== want.deadline)', 'if (false)', VV('exact deadline asked, one off')],
+  ['VC-20', V, 'if (!(now < d.deadline &&', 'if (!(now <= d.deadline &&', VV('deadline now')],
+  ['VC-21', V, 'd.deadline <= now + MAX_DEADLINE_SEC))', 'd.deadline < now + MAX_DEADLINE_SEC))', VV('deadline now + 3600')],
+  ['VC-22', V, 'export const MAX_DEADLINE_SEC = 3600n;', 'export const MAX_DEADLINE_SEC = 3601n;', VV('deadline now + 3601')],
+  ['VC-23', V, 'if (!(now < d.deadline &&', 'if (!(now + 1n < d.deadline &&', VV('deadline now + 1')],
+  ['VC-24', V, 'if (!routeIsConsistent(d.route, want.tokenIn as Hex, want.tokenOut as Hex)) bad.push', 'if (false) bad.push',
+    VV('route starts in another token', 'route ends in another token', 'two hops that do not chain', 'no hops', 'a hop with no legs')],
+  ['VC-25', V, 'if (bad.length) throw refuse(', 'if (bad.length || true) throw refuse(', [...ACCEPT, 'verify stdio: fresh calldata to the Base Router is accepted']],
+  ['VC-26', S, "'verify_calldata',", "'verify_calldata_x',", ['verify stdio: the tool is listed, read-only', 'verify stdio: fresh calldata to the Base Router is accepted']],
+  ['VC-27', S, 'verifyCalldata(chainId, contracts.router,', 'verifyCalldata(chainId, a.to,', ['verify stdio: the Router comes from the registry, not from the transaction']],
+  ['VC-28', S, 'client.resolveDeployment({ chain: chainId, version: a.version })', 'client.resolveDeployment({ chain: chainId })', ['verify stdio: the version selects the deployment']],
+  ['VC-29', S, 'BigInt(Math.floor(Date.now() / 1000)));', 'BigInt(Math.floor(Date.now() / 1000)) - 600n);', ['verify stdio: an expired deadline is refused against the clock']],
+  ['VC-30', S, "z.string().regex(/^\\d+$/, 'expected an integer string in base units')", 'z.string()', ['verify stdio: the schema names a malformed amount']],
+  ['VC-31', S, "z.string().regex(/^0x(?:[0-9a-fA-F]{2})+$/, 'expected 0x-prefixed hex bytes')", 'z.string()', ['verify stdio: the schema names malformed data']],
+  ['VC-32', S, "z.string().regex(/^(?:0x[0-9a-fA-F]+|\\d+)$/, 'expected a decimal or 0x hex integer')", 'z.string()', ['verify stdio: the schema names a malformed value']],
+  ['VC-33', 'scripts/fixtures/verify-vectors.json', '"baseBuilderSuffix": "0x6263', '"baseBuilderSuffix": "0x6363',
+    ['verify fixture sha256', 'verify: the Base Builder Code suffix is the same bytes in the SDK and in Hermes']],
+];
+
 const SUITES = {
   properties: ['node', 'scripts/test-properties.mjs'],
   'third-party': ['node', 'scripts/test-thirdparty.mjs'],
   scrub: ['node', 'scripts/test-scrub.mjs'],
+  verify: ['node', 'scripts/test-verify.mjs'],
 };
 const ALL = [
   ...M.map(([file, old, neu, tests, opt], i) => ({ id: `ATQ-periferia-${i + 1}`, n: i + 1, file, old, neu, tests, opt, suite: 'properties' })),
   ...TPM.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'third-party' })),
   ...SCR.map(([id, file, old, neu, tests, suite = 'scrub']) => ({ id, file, old, neu, tests, suite, scr: true })),
+  ...VC.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'verify' })),
 ];
 const args = process.argv.slice(2);
 const tpOnly = args.includes('tp');
 const scrOnly = args.includes('scr');
-const only = args.filter((a) => a !== 'tp' && a !== 'scr').map(Number);
-const picked = ALL.filter((m) => (tpOnly ? m.suite === 'third-party' : scrOnly ? m.scr : only.length ? only.includes(m.n) : true));
+const vcOnly = args.includes('vc');
+const only = args.filter((a) => a !== 'tp' && a !== 'scr' && a !== 'vc').map(Number);
+const picked = ALL.filter((m) => (tpOnly || scrOnly || vcOnly ? (tpOnly && m.suite === 'third-party') || (scrOnly && m.scr) || (vcOnly && m.suite === 'verify')
+  : only.length ? only.includes(m.n) : true));
 // `scr` measures completeness on scripts/test-scrub.mjs only: its stdio checks sit in the
 // properties suite, whose other checks belong to the ATQ-periferia catalogue.
-const used = scrOnly ? ['scrub'] : [...new Set(picked.map((m) => m.suite))];
+const used = [...new Set(picked.map((m) => (scrOnly && m.scr ? 'scrub' : m.suite)))];
 const logDir = process.env.MUTANT_LOG_DIR;
 if (logDir) mkdirSync(logDir, { recursive: true });
 const rows = [];
