@@ -73,7 +73,8 @@ const node = createServer((req, res) => {
 });
 await new Promise((r) => node.listen(0, '127.0.0.1', r));
 // fetch in the server reaches the loopback node only: nothing here may leave the machine.
-const NETWORK_OFF = "data:text/javascript,const f=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(String(u?.url??u).startsWith('http://127.0.0.1:'))return f(u,o);throw new Error('network is off in this test')}";
+// Encoded: node 20 reads a raw `?` in a data: URL as the start of a query and cuts the source there.
+const NETWORK_OFF = 'data:text/javascript,' + encodeURIComponent("const f=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(String(u?.url??u).startsWith('http://127.0.0.1:'))return f(u,o);throw new Error('network is off in this test')}");
 const mcp = new Client({ name: 'bp-mcp-lookalike', version: '0.0.0' });
 await mcp.connect(new StdioClientTransport({ command: process.execPath, args: ['--import', NETWORK_OFF, server],
   env: { PATH: process.env.PATH ?? '', BLAZEPHOENIX_RPC_BASE: `http://127.0.0.1:${node.address().port}` } }));
