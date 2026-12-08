@@ -93,7 +93,7 @@ const M = [
   // server.ts — what reaches the agent
   [T, "(k === 'symbol' || k === 'name')", "(k === 'symbol')", 'get_token_info: a symbol and a name chosen by the token'],
   [T, "(k === 'symbol' || k === 'name')", "(k === 'name')", 'get_token_info: a symbol and a name chosen by the token'],
-  [T, "if (typeof x === 'bigint') return x.toString();", "if (typeof x === 'bigint') return Number(x).toString();", 'get_quote: amount "1" is 10^d base units'],
+  [T, "if (typeof y === 'bigint') return y.toString();", "if (typeof y === 'bigint') return Number(y).toString();", 'get_quote: amount "1" is 10^d base units'],
   [S, "typeof err.code === 'string' ? err.code : 'error'", "'error'", ['get_quote: more fractional digits', 'chain id: a node that answers chain 1', 'amounts: amount and amountIn together']],
   [S, 'if (a.amount && a.amountIn) {', 'if (false) {', 'amounts: amount and amountIn together'],
   [S, 'if (!a.amount && !a.amountIn) {', 'if (!a.amount) {', 'faults: between the two sweeps the same node, healthy, quotes'],
@@ -101,23 +101,23 @@ const M = [
   [S, 'stringify({ ok: false, code,', 'stringify({ ok: true, code,', FAULTS],
   // The server scrubs every error once more on its way out. The SDK it is built on already
   // answers without the URL, so whether any check can see this second wall is measured here.
-  [S, 'error: tokenText(scrubUrls(error), 400)', 'error: tokenText(error, 400)', FAULTS, { measure: 'second wall behind the SDK: SURVIVED means no fault in this suite gets a URL past the SDK' }],
+  [S, 'error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'error: tokenText(redact(error, SECRETS) ?? WITHHELD, 400)', FAULTS, { measure: 'second wall behind the SDK: SURVIVED means no fault in this suite gets a URL past the SDK' }],
   // fin-1111, uid 4005 (MCP half): the error envelope is cleaned and capped here, whatever the SDK
   // under it lets through. Measured against @blazephoenix/sdk 1.2.1; once the SDK answers a
   // revert as a revert these two can only be seen by a check that reaches fail() another way.
-  [S, 'error: tokenText(scrubUrls(error), 400)', 'error: scrubUrls(error)', SIM],
-  [S, 'tokenText(scrubUrls(error), 400)', 'tokenText(scrubUrls(error), 4000)', SIM],
+  [S, 'error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'error: scrubUrls(redact(error, SECRETS) ?? WITHHELD)', SIM],
+  [S, 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 4000)', SIM],
   // uid 4194: every string on its way out is cleaned by what it holds, under any key and at any
   // depth; one mutant per sub-class of the class, per vector, and per thing the cleaner must keep.
-  [S, 'text: stringify({ ok: false, code, error: tokenText(scrubUrls(error), 400) })', 'text: JSON.stringify({ ok: false, code, error: scrubUrls(error) })', SIM],
+  [S, 'text: stringify({ ok: false, code, error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400) }, SEAL)', 'text: JSON.stringify({ ok: false, code, error: scrubUrls(redact(error, SECRETS) ?? WITHHELD) })', SIM],
   [T, '    return visibleText(x);\n  }, 2);', '    return x;\n  }, 2);', [KEYS, NEST, ARR, SVS, S2060, SAD, STAG, SCS, SALL]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\p{Variation_Selector}])', [SVS, DIN, HAND]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\u{2060}-\\u{2065}])', [S2060, HAND]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\u{AD}])', [SAD, HAND]],
   [T, "    .replace(/[\\u{E0000}-\\u{E007F}]/gu, '') // tag characters: invisible text a model still reads\n    .replace(/(?![\\t\\n])", '    .replace(/(?![\\t\\n\\u{E0000}-\\u{E007F}])', [STAG, TAG]],
   [T, "    .replace(/\\p{Cs}/gu, ' ');", '    ;', SCS],
-  [T, "if (typeof x !== 'string') return x;", "if (typeof x !== 'string' || /^\\d+$/.test(k)) return x;", ARR],
-  [T, "if (typeof x !== 'string') return x;", "if (typeof x !== 'string' || k === '') return x;", NEST],
+  [T, "if (typeof y !== 'string') return y;", "if (typeof y !== 'string' || /^\\d+$/.test(k)) return y;", ARR],
+  [T, "if (typeof y !== 'string') return y;", "if (typeof y !== 'string' || k === '') return y;", NEST],
   [T, "    if (k === 'reason') return tokenText(x, 200);\n", '', TOK],
   [T, '(?![\\t\\n])', '', LEGIT],
   [T, '    return visibleText(x);', '    return tokenText(x, 1e9);', LEGIT],
