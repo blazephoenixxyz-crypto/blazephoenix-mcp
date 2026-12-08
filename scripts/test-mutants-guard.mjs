@@ -25,7 +25,7 @@ const check = (name, cond, detail = '') => {
 
 // insert `text` before `anchor`, which must occur exactly once
 const insert = (src, anchor, text) => (src.split(anchor).length === 2 ? src.replace(anchor, () => `${text}${anchor}`) : null);
-const PROBE = 'console.log(JSON.stringify({ all: ALL.length, picked: picked.map((m) => m.id), suites: [...new Set(picked.map((m) => m.suite))] })); process.exit(0);\n';
+const PROBE = 'console.log(JSON.stringify({ all: ALL.length, picked: picked.map((m) => m.id), suites: [...new Set(picked.map((m) => m.suite))], used, credited: credited.map((m) => m.id), measured: ALL.filter((m) => m.opt?.measure).map((m) => m.id) })); process.exit(0);\n';
 const SELECTED = 'const rows = [];';
 const ARGS = 'const args = process.argv.slice(2);';
 const dir = mkdtempSync(join(tmpdir(), 'mutants-guard-'));
@@ -83,6 +83,39 @@ try {
   const two = run(probe, ['7', '12']);
   check('numbers pick exactly those ATQ-periferia mutants',
     two.rc === 0 && two.out && two.out.picked.join() === 'ATQ-periferia-7,ATQ-periferia-12', `rc ${two.rc}: ${JSON.stringify(two.out?.picked)?.slice(0, 120)}`);
+
+  // MGD-2: a shard past the end of the catalogue picks nothing
+  const past = run(probe, [`shard=${all.out.all + 1}/${all.out.all + 1}`]);
+  check('a shard that picks no mutant is refused', past.rc === 2 && past.err.includes('no mutant picked'), `rc ${past.rc}: ${past.err.trim()}`);
+
+  // MGD-7 (every shard keeps the same slice): shards repeat some mutants and never run others
+  const ids = all.out.picked;
+  const split = [1, 2, 3, 4, 5].map((n) => [n, Array.from({ length: n }, (_, k) => run(probe, [`shard=${k + 1}/${n}`]))]);
+  const bad = split.filter(([, rs]) => {
+    const got = rs.flatMap((r) => (r.rc === 0 && r.out ? r.out.picked : []));
+    return rs.some((r) => r.rc !== 0) || got.length !== ids.length || new Set(got).size !== ids.length || !ids.every((i) => got.includes(i));
+  });
+  check('the shards of N partition the selection: every mutant in exactly one shard', ids.length > 0 && bad.length === 0, `N = ${bad.map(([n]) => n).join(', ')}`);
+
+  // MGD-8 (the refusal dropped), MGD-9 (K > N accepted), MGD-10 (a second shard ignored)
+  const specs = [['shard=0/4'], ['shard=5/4'], ['shard=1/0'], ['shard=a/4'], ['shard=1/4x'], ['shard='], ['shard=1/2', 'shard=2/2']];
+  const refused = specs.map((a) => [a.join(' '), run(probe, a)]);
+  check('a malformed or repeated shard is refused before anything is built',
+    refused.every(([, r]) => r.rc === 2 && r.err.includes('bad shard')), refused.map(([a, r]) => `${a}: rc ${r.rc}`).join(', '));
+
+  // MGD-11 (a measured mutant's checks credited): it may live and pass, so its shard could not
+  // fail for it, and a check only it pairs would pass in a shard and fail in the full run
+  const four = Array.from({ length: 4 }, (_, k) => run(probe, [`shard=${k + 1}/4`]));
+  const measured = all.out.measured;
+  const wrong = four.filter((r) => !r.out || r.out.credited.join() !== ids.filter((i) => !r.out.picked.includes(i) && !measured.includes(i)).join());
+  check('a shard credits the checks of the other shards\' mutants, never of a measured one',
+    measured.length > 0 && four.every((r) => r.rc === 0) && wrong.length === 0, `measured ${measured.length}; wrong shards ${wrong.length}`);
+
+  // MGD-12 (completeness on the shard's own suites): a shard of one properties mutant would never
+  // run the clean third_party_signals suite, and no check of it would ever count as an orphan
+  const one = run(probe, [`shard=1/${all.out.all}`]);
+  check('a shard measures completeness on every suite of the selection',
+    one.rc === 0 && one.out && one.out.picked.length === 1 && one.out.used.join() === all.out.suites.join(), `rc ${one.rc}: ${JSON.stringify(one.out?.used)}`);
 } catch (e) {
   check('the selection checks ran', false, e.message);
 } finally {
