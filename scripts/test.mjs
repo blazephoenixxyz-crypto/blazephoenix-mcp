@@ -194,9 +194,13 @@ const WETH = '0x4200000000000000000000000000000000000006';
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const swapArgs = (x) => ({ tokenIn: WETH, tokenOut: USDC, amountIn: (10n ** 18n).toString(), chain: 'base', recipient: '0x' + '11'.repeat(20), ...x });
 const bs = (x) => live.callTool({ name: 'build_swap', arguments: swapArgs(x) });
-const given = await bs({ userMinOut: '2980000000' });
+// SDK 1.9.0 (execution cross-check): when previewPlanExact prices the same pools as the fast
+// preview, the floor comes from its net output, 3889080000 less 50 bps = 3869634600. The value
+// below sits above that floor and above the 1.8.x floor (the fast preview's net), and is not the
+// floor itself, so a server that drops userMinOut builds another minimum.
+const given = await bs({ userMinOut: '3870000000' });
 const givenText = given.content[0].text;
-check('a plausible userMinOut is the minimum the tx carries', given.isError !== true && JSON.parse(givenText).result?.minOut === '2980000000', givenText.slice(0, 200));
+check('a plausible userMinOut is the minimum the tx carries', given.isError !== true && JSON.parse(givenText).result?.minOut === '3870000000', givenText.slice(0, 200));
 const tooLow = await bs({ userMinOut: '1' });
 check('userMinOut = 1 comes back as min_implausible', tooLow.isError === true && tooLow.content[0].text.includes('min_implausible'), tooLow.content[0].text.slice(0, 200));
 const exactOk = await bs({ exact: true });
