@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Mutation catalogue for scripts/test-properties.mjs and scripts/test-thirdparty.mjs — every check
+// Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs and scripts/test-mutants-guard.mjs — every check
 // there names the mutant that must turn it red. A check that stays green on its mutant proves nothing.
 //
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
