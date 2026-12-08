@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `build_swap`, `simulate_swap`: the zero address is refused as `recipient` and as `from`, at the
+  input schema, before any quote or RPC call. The Router does not refuse it and `tokenOut` sent there
+  is burned; the hosted API already refuses it (`bad_recipient`). Any other address, `0x…01` included,
+  is unchanged.
+
 ## 1.5.0
 
 - `third_party_signals`: optional extra checks on a token address by two independent teams, read

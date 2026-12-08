@@ -28,6 +28,9 @@ import type { Transport } from '@blazephoenix/sdk/xray';
 const VERSION = '1.5.0';
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'expected a 0x address (40 hex characters)');
+/** The account a swap pays or is sent from: never the zero address. The Router does not refuse it
+ * and tokenOut sent there is burned; the API refuses it too (bad_recipient). */
+const party = address.refine((s) => !/^0x0{40}$/.test(s), 'the zero address cannot receive or send a swap');
 const chain = z
   .union([z.string(), z.number()])
   .optional()
@@ -49,8 +52,8 @@ const quoteShape = {
 
 const swapShape = {
   ...quoteShape,
-  recipient: address.describe('who receives tokenOut'),
-  from: address.optional().describe('the account that will send the swap; enables the allowance check'),
+  recipient: party.describe('who receives tokenOut'),
+  from: party.optional().describe('the account that will send the swap; enables the allowance check'),
   slippageBps: z.number().int().min(0).max(5000).optional().describe('0-5000, default 50; never below the on-chain floor'),
   deadlineSec: z.number().int().min(10).max(3600).optional().describe('deadline horizon in seconds, 10-3600, default 120'),
   exact: z.boolean().optional().describe('true: take the minimum from previewPlanExact (every concentrated leg dry-run, same block), a 50 bps safety margin then slippageBps off it, never below the default minimum; a userMinOut above exactOut less the margin is refused (min_above_exact); one more eth_call'),
@@ -219,7 +222,7 @@ async function main() {
       description:
         'Build the swap, then dry-run it from the given account with an eth_call on your node. Returns the plan and the simulation. '
         + 'Nothing is signed or sent.',
-      inputSchema: strict({ ...swapShape, from: address.describe('the account the simulation runs from') }),
+      inputSchema: strict({ ...swapShape, from: party.describe('the account the simulation runs from') }),
       annotations: { ...readOnly, title: 'Simulate a swap' },
     },
     async (a) =>

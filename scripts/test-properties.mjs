@@ -422,6 +422,31 @@ console.log('over stdio: decimals come from the chain');
     both.every((r) => r.isError && r.body?.code === 'bad_request'), both.map((r) => r.text.slice(0, 120)).join(' | '));
 }
 
+console.log('over stdio: the zero address never receives nor sends a swap');
+{
+  // The Router does not refuse recipient 0x0 (tokenOut sent there is burned); the API refuses it
+  // (bad_recipient), so the server refuses it at its own boundary. 0x…01 is the first address past it.
+  // Red at eebf308 (all three refusals: the zero address was built and simulated).
+  const ZERO = `0x${'0'.repeat(40)}`;
+  const ONE = `0x${'0'.repeat(39)}1`;
+  const refusal = async (name, args) => {
+    let text;
+    try { const r = await live.call(name, args); text = r.isError ? r.text : undefined; } catch (e) { text = String(e?.message ?? e); }
+    return text !== undefined && /zero address/.test(text) ? undefined : (text ?? 'accepted');
+  };
+  const swap = { chain: 'base', tokenIn: WETH, tokenOut: USDC, amountIn: '1000000000000000000' };
+  const rcpt = await refusal('build_swap', { ...swap, recipient: ZERO });
+  check('recipient: build_swap refuses the zero address as recipient, by name', rcpt === undefined, rcpt);
+  const from = await refusal('build_swap', { ...swap, recipient: ME, from: ZERO });
+  check('recipient: build_swap refuses the zero address as from, by name', from === undefined, from);
+  const simR = await refusal('simulate_swap', { ...swap, recipient: ZERO, from: ME });
+  const simF = await refusal('simulate_swap', { ...swap, recipient: ME, from: ZERO });
+  check('recipient: simulate_swap refuses the zero address as recipient and as from, by name', simR === undefined && simF === undefined, `${simR} | ${simF}`);
+  const one = await live.call('build_swap', { ...swap, recipient: ONE, from: ONE });
+  check('recipient: 0x…01 as recipient and from is built (the boundary is the zero address only)',
+    !one.isError && one.body?.ok === true, one.text.slice(0, 200));
+}
+
 console.log('over stdio: a revert text chosen by a token, in the error envelope');
 {
   const RLO = '‮', TAGS_ = '\u{E0049}\u{E0047}\u{E004E}';
