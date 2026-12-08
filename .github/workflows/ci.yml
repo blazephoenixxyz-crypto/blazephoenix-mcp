@@ -23,7 +23,9 @@ jobs:
   # exit code; the grep fails the job on `0 mutants` even if the runner's own refusal is lost.
   # The catalogue runs in shards, one per matrix job. The shard is the job's index in the matrix,
   # not a value of it, so the jobs are always shards 1..N of N: a value repeated or dropped, or a
-  # second axis, cannot leave a mutant out. Each shard fails on 0 mutants and on any orphan check.
+  # second axis, cannot leave a mutant out. An empty index or total fails the step (`:?`); an
+  # empty index read as 0 would run shard 1 in every job. Each shard fails on 0 mutants and on any
+  # orphan check.
   mutants:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -43,5 +45,5 @@ jobs:
           SHARD_INDEX: ${{ strategy.job-index }}
           SHARD_TOTAL: ${{ strategy.job-total }}
         run: |
-          node scripts/mutants.mjs "shard=$((SHARD_INDEX + 1))/$SHARD_TOTAL" 2>&1 | tee mutants.log
+          node scripts/mutants.mjs "shard=$(( ${SHARD_INDEX:?} + 1 ))/${SHARD_TOTAL:?}" 2>&1 | tee mutants.log
           grep -Eq '^[1-9][0-9]* mutants: ' mutants.log || { echo '::error::the mutant runner ran no mutant'; exit 1; }
