@@ -155,7 +155,7 @@ const TPM = [
   ['TPM-15', P, "headers: { 'user-agent': USER_AGENT }, redirect", "headers: { 'user-agent': USER_AGENT, 'x-client': 'blazephoenix' }, redirect", ['tp golden request: the init', 'tp stdio privacy: one request']],
   ['TPM-16', P, 'await getJson(STOCKGUARD_BOARD, o)', 'await getJson(`${STOCKGUARD_BOARD}&address=${input.address}`, o)', ['tp golden request: StockGuard asks', 'tp golden request: the init']],
   ['TPM-17', P, '    }, ms);', '    }, ms + 3000);', ['tp failure: throw, HTML', 'tp timeout: a request that never answers']],
-  ['TPM-18', P, '      ctl.abort();\n', '', 'tp timeout: the request is aborted'],
+  ['TPM-18', P, 'timer = setTimeout(() => {\n      ctl.abort();\n', 'timer = setTimeout(() => {\n', 'tp timeout: the request is aborted'],
   ['TPM-19', P, '? o.timeoutMs : 4000;', '? o.timeoutMs / 10 : 4000;', 'tp timeout: an answer well inside'],
   ['TPM-20', P, 'if (res.status !== 200)', 'if (res.status < 200 || res.status > 299)', 'tp failure: throw, HTML'],
   ['TPM-21', P, 'if (b.listed === true)', 'if (b.listed)', 'tp failure: throw, HTML'],
@@ -181,6 +181,12 @@ const TPM = [
   // The identity check guards every verdict, not only a listing; the fixture is pinned by sha256 in all three repos.
   ['TPM-41', P, '    if (b.chain !== c.chain || ', '    if (b.listed === true) if (b.chain !== c.chain || ', 'tp golden Proof of Stock: every fixture case'],
   ['TPM-42', 'scripts/fixtures/thirdparty-golden.json', '"generated": "2026-11-30"', '"generated": "2026-11-31"', 'tp golden fixture sha256'],
+  // 7727: an answer past MAX_BODY_CHARS reads unavailable; a streamed one is dropped before it is all read.
+  ['TPM-43', P, 'if (text.length > MAX_BODY_CHARS) {', 'if (text.length > MAX_BODY_CHARS * 1000) {', 'tp body cap: a streamed answer is dropped'],
+  ['TPM-44', P, "        if (text.length > MAX_BODY_CHARS) throw new Error('body too large');\n", '', 'tp body cap: an answer past'],
+  ['TPM-45', P, "if (text.length > MAX_BODY_CHARS) throw", "if (text.length >= MAX_BODY_CHARS) throw", 'tp body cap: an answer past'],
+  ['TPM-46', P, 'MAX_BODY_CHARS = 2_000_000;', 'MAX_BODY_CHARS = 4_000_000;', ['tp body cap: an answer past', 'tp body cap: a streamed answer is dropped']],
+  ['TPM-47', P, "      reader?.cancel().catch(() => {});\n      reject(new Error('timeout'));", "      reject(new Error('timeout'));", 'tp body cap: the deadline cancels'],
   ['TPM-29', S, "address: address.describe('the token address to check (0x address)')", "address: z.string().describe('the token address to check (0x address)')", 'tp stdio tools: a malformed address'],
 ];
 
