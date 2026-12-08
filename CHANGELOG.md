@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `get_token_info` answers `lookalike` next to the symbol and the name: `suspicious`, and for each
+  of the two the reasons (hidden characters, mixed scripts, letters that copy ASCII ones,
+  compatibility forms), the scripts and the ASCII skeleton. It is the SDK's own reading
+  (`@blazephoenix/sdk/find` `lookalike`, the one `find_token` shows), made on the text the
+  contract answered, before it is cleaned for display. Held to
+  `scripts/fixtures/lookalike-vectors.json`, recorded from that SDK function.
+
 ## 1.5.0
 
 - `third_party_signals`: optional extra checks on a token address by two independent teams, read
