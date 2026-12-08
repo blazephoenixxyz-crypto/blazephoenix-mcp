@@ -20,6 +20,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { BlazePhoenix, rpcFromEnv, resolveChain } from '@blazephoenix/sdk';
 import { scrubUrls, stringify, THIRD_PARTY_TOOL_DESCRIPTION, tokenText } from './text.js';
+import { redact, rpcSecrets, sealer } from './redact.js';
 import { thirdPartySignals } from './thirdParty.js';
 import { failedTransport, transportOver, xrayToken } from './xray.js';
 import { findTokenTool, onchainDiscovery, resolveSources, SOURCES } from './find.js';
@@ -56,13 +57,19 @@ const swapShape = {
   exact: z.boolean().optional().describe('true: take the minimum from previewPlanExact (every concentrated leg dry-run, same block), a 50 bps safety margin then slippageBps off it, never below the default minimum; a userMinOut above exactOut less the margin is refused (min_above_exact); one more eth_call'),
 };
 
-const ok = (result: unknown) => ({ content: [{ type: 'text' as const, text: stringify({ ok: true, result }) }] });
+/** The RPC URLs this server was configured with (set once in main): the secrets no answer may carry. */
+let SECRETS: readonly string[] = [];
+let SEAL: (s: string) => string = (s) => s;
+const WITHHELD = 'the node answered with an error; its text is withheld: it could carry your RPC key';
+
+const ok = (result: unknown) => ({ content: [{ type: 'text' as const, text: stringify({ ok: true, result }, SEAL) }] });
 /** An error's text may quote the RPC URL it called, and the words of a token that reverted:
- *  every URL in it is reduced to its host, and the text is cleaned and capped like any other
- *  text that comes from outside. */
+ *  every piece of a configured RPC URL is taken out of it in any form (redact; withheld when that
+ *  cannot be done safely), every other URL is reduced to its host, and the text is cleaned and
+ *  capped like any other text that comes from outside. */
 const fail = (code: string, error: string) => ({
   isError: true,
-  content: [{ type: 'text' as const, text: stringify({ ok: false, code, error: tokenText(scrubUrls(error), 400) }) }],
+  content: [{ type: 'text' as const, text: stringify({ ok: false, code, error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400) }, SEAL) }],
 });
 
 /** The path a route takes, never the amounts along it: the exact dry-run is there to change
@@ -145,9 +152,12 @@ async function main() {
     if (pin !== undefined && !/^v?(latest|\d+(\.\d+){0,2})$/i.test(pin)) {
       throw new Error(`BLAZEPHOENIX_VERSION must be latest, 1, 2 or a full version such as 2.0.0 (got "${pin}")`);
     }
-    client = new BlazePhoenix({ rpc: rpcFromEnv(), version: pin });
+    const rpc = rpcFromEnv();
+    SECRETS = rpcSecrets(rpc);
+    SEAL = sealer(SECRETS);
+    client = new BlazePhoenix({ rpc, version: pin });
   } catch (e) {
-    process.stderr.write(`blazephoenix-mcp: ${scrubUrls(String((e as Error).message))}\n`);
+    process.stderr.write(`blazephoenix-mcp: ${scrubUrls(redact(String((e as Error).message), SECRETS) ?? WITHHELD)}\n`);
     process.exit(1);
   }
 
@@ -377,6 +387,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  process.stderr.write(`blazephoenix-mcp: ${scrubUrls(String((e as Error).message))}\n`);
+  process.stderr.write(`blazephoenix-mcp: ${scrubUrls(redact(String((e as Error).message), SECRETS) ?? WITHHELD)}\n`);
   process.exit(1);
 });

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Every answer is redacted by the configured RPC URLs themselves, not only by a URL pattern. An
+  error text loses every piece of a configured URL (whole, without its scheme, host, path, query
+  values, user, password, fragment, path segments) in any form a node writes it: percent-encoded
+  or decoded, JSON- or HTML-escaped, slashes escaped, upper case, split by an invisible character,
+  as a Basic credential. When a credential is too short to remove safely, the node's text is
+  withheld. Every string of every answer is also sealed against the configured URLs. The rule and
+  its 49 vectors (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`) are shared with
+  the Hermes plugin.
+
 ## 1.5.0
 
 - `third_party_signals`: optional extra checks on a token address by two independent teams, read

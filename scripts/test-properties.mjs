@@ -449,6 +449,29 @@ console.log('over stdio: a revert text chosen by a token, in the error envelope'
     else if (r.text.includes(KEY)) bad = `${JSON.stringify(word)}: the key is in the answer`;
   }
   live.state.revert = undefined;
+  // The node prints the configured URL in forms no URL pattern sees: the key alone, the URL
+  // without its scheme, slashes escaped, split by an invisible character, upper case, as a host
+  // label. The server knows the URL it was given: none of these may reach the agent.
+  const noScheme = live.state.url.replace(/^http:\/\//, '');
+  const FORMS = [
+    ['the key alone', `invalid api key ${KEY}`],
+    ['the URL without its scheme', `POST ${noScheme}: 401`],
+    ['slashes escaped', `{"url":"${live.state.url.replace(/\//g, '\\/')}"}`],
+    ['split by a zero width space', `key ${KEY.slice(0, 7)}​${KEY.slice(7)} refused`],
+    ['upper case', `INVALID KEY ${KEY.toUpperCase()}`],
+    ['as a host label', `getaddrinfo ENOTFOUND ${KEY}.rpc.invalid`],
+  ];
+  let leak;
+  for (const [form, t] of FORMS) {
+    live.state.revert = t;
+    const r = await live.call('simulate_swap', { chain: 'base', tokenIn: WETH, tokenOut: USDC, amountIn: '7000000000000000000', recipient: ME, from: ME.toLowerCase() });
+    const seen = r.text.replace(/[​\s]/g, '').toLowerCase();
+    if (leak) continue;
+    if (!r.isError || r.body?.ok !== false) leak = `${form}: not the error envelope: ${r.text.slice(0, 160)}`;
+    else if (seen.includes(KEY.toLowerCase())) leak = `${form}: the key reaches the agent: ${JSON.stringify(r.body?.error)}`;
+  }
+  live.state.revert = undefined;
+  check(`secret: the configured RPC key never reaches the agent, in any form the node writes it (${FORMS.length} forms)`, !leak, leak);
   check(`simulate_swap: a revert text reaches the agent as one line without unseen characters, at most ${ERROR_CAP} units and an ellipsis, whatever words it carries (${REVERTS.length} texts)`, !bad, bad);
 }
 
