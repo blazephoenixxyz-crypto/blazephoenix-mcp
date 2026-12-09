@@ -14,7 +14,17 @@
 
 import { STOCKGUARD_ROLE, STOCKGUARD_SOURCE, THIRD_PARTY_LABEL, THIRD_PARTY_NOTE, tokenText } from './text.js';
 
-type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string>; redirect: 'error' }) => Promise<{ status: number; text(): Promise<string> }>;
+type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string>; redirect: 'error' }) => Promise<{
+  status: number;
+  text(): Promise<string>;
+  /** A WHATWG stream (a native fetch) is read in chunks and dropped past the cap; any other body
+   *  (none, or a Node Readable) leaves the answer to text(), checked against the cap once read. */
+  body?: unknown;
+}>;
+
+/** The largest answer read, in characters: the same cap as the SDK's. Past it the answer is
+ *  `unavailable`, however fast the provider sends it. */
+export const MAX_BODY_CHARS = 2_000_000;
 
 /** The only header sent to either provider. The version is kept equal to package.json by the tests. */
 export const USER_AGENT = 'BlazePhoenix/1.5.0 (mcp)';
@@ -80,16 +90,20 @@ const iso = (ms: unknown): string | null => {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 
-/** GET `url` and parse its JSON. Throws on anything but status 200 with a parseable body, or
- *  when headers and body together take longer than the timeout. */
+/** GET `url` and parse its JSON. Throws on anything but status 200 with a parseable body, on a
+ *  body past MAX_BODY_CHARS, or when headers and body together take longer than the timeout. */
 async function getJson(url: string, o: ThirdPartyOptions): Promise<unknown> {
   const f = o.fetch ?? ((globalThis as { fetch?: unknown }).fetch as FetchLike);
   const ms = finite(o.timeoutMs) && o.timeoutMs > 0 ? o.timeoutMs : 4000;
   const ctl = new AbortController();
+  type Chunks = { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> };
+  // Held here so the deadline can cancel it: an injected fetch may not tie its body to the signal.
+  let reader: Chunks | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       ctl.abort();
+      reader?.cancel().catch(() => {});
       reject(new Error('timeout'));
     }, ms);
   });
@@ -100,7 +114,27 @@ async function getJson(url: string, o: ThirdPartyOptions): Promise<unknown> {
         const res = await f(url, { signal: ctl.signal, headers: { 'user-agent': USER_AGENT }, redirect: 'error' });
         // A refused answer is not read: abort so its body is released, not left open.
         if (res.status !== 200) { ctl.abort(); throw new Error(`status ${res.status}`); }
-        return JSON.parse(await res.text()) as unknown;
+        // A native body is read in chunks and dropped once past the cap, before it is all buffered;
+        // a body with only text() is read whole and checked against the same cap.
+        const stream = res.body as { getReader?: () => Chunks } | null | undefined;
+        reader = typeof stream?.getReader === 'function' ? stream.getReader() : undefined;
+        let text = '';
+        if (!reader) text = await res.text();
+        else {
+          const dec = new TextDecoder();
+          for (;;) {
+            const { done, value } = await reader.read();
+            text += dec.decode(value, { stream: !done });
+            if (done) break;
+            if (text.length > MAX_BODY_CHARS) {
+              reader.cancel().catch(() => {});
+              ctl.abort();
+              throw new Error('body too large');
+            }
+          }
+        }
+        if (text.length > MAX_BODY_CHARS) throw new Error('body too large');
+        return JSON.parse(text) as unknown;
       })(),
       late,
     ]);
@@ -169,7 +203,8 @@ export async function stockGuardNav(input: ThirdPartyInput, o: ThirdPartyOptions
     const row = board.rows.find((r): r is Record<string, unknown> =>
       isObj(r) && typeof r.address === 'string' && r.address.toLowerCase() === want);
     const checkedAt = iso(board.generatedAt);
-    if (!row || row.status !== 'OK' || !finite(row.navUsd)) {
+    // A NAV of zero or below is no reference price: no_nav, as the SDK reads it.
+    if (!row || row.status !== 'OK' || !finite(row.navUsd) || row.navUsd <= 0) {
       return { ...base, status: 'no_nav', ...none, symbol: row ? text(row.symbol) : null, checkedAt };
     }
     const flags = Array.isArray(row.flags) ? row.flags : [];

@@ -1,10 +1,20 @@
 #!/usr/bin/env node
-// Mutation catalogue for scripts/test-properties.mjs and scripts/test-thirdparty.mjs — every check
+// Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs, scripts/test-scrub.mjs,
+// scripts/test-verify.mjs, scripts/test-lookalike.mjs and scripts/test-mutants-guard.mjs — every check
 // there names the mutant that must turn it red. A check that stays green on its mutant proves nothing.
 //
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
 //   node scripts/mutants.mjs 7 12       run ATQ-periferia-7 and -12
 //   node scripts/mutants.mjs tp         run the third_party_signals catalogue (TPM-*) only
+//   node scripts/mutants.mjs scr        run the redaction catalogue (SCR-*, scripts/test-scrub.mjs) only
+//   MUTANT_LOG_DIR=<dir>                also write each mutant's suite output to <dir>/<id>.log
+//   node scripts/mutants.mjs vc         run the verify_calldata catalogue (VC-*) only
+//   node scripts/mutants.mjs la         run the get_token_info look-alike catalogue (LA-*) only
+//   node scripts/mutants.mjs mg         run the runner's own guards (MGD-*) only
+//   node scripts/mutants.mjs shard=K/N  run shard K of N of the selection (CI runs N shards in a matrix)
+// Any other argument, a catalogue name next to a number, or a run that picks no mutant, exits 2
+// before anything is built
+// (scripts/test-mutants-guard.mjs; CI runs every catalogue in its own job).
 //
 // The tests run against dist/, so every mutant is compiled (tsc) before the suite runs and
 // dist/ is rebuilt from the restored source at the end.
@@ -15,7 +25,7 @@
 //   STALE         `old` does not occur exactly once in the file (the source moved)
 // The source file is restored after every run; the script fails if src/ is left dirty.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const BUILD = ['npx', 'tsc'];
 const T = 'src/text.ts';
@@ -51,6 +61,10 @@ const XAMT = 'exact quote: amounts that differ along the same path';
 const XSTALE = 'exact quote: the verdict beside the exact output is read in the state';
 const XBN = 'exact quote: a node that fails eth_blockNumber';
 const XDEF = 'exact quote: without chain, the block is read';
+const ZR = 'recipient: build_swap refuses the zero address as recipient';
+const ZF = 'recipient: build_swap refuses the zero address as from';
+const ZS = 'recipient: simulate_swap refuses the zero address';
+const ZONE = 'recipient: 0x…01 as recipient and from is built';
 
 /** [file, old, new, paired check name prefix(es), opt?] — the id is the position, 1-based. */
 const M = [
@@ -91,7 +105,7 @@ const M = [
   // server.ts — what reaches the agent
   [T, "(k === 'symbol' || k === 'name')", "(k === 'symbol')", 'get_token_info: a symbol and a name chosen by the token'],
   [T, "(k === 'symbol' || k === 'name')", "(k === 'name')", 'get_token_info: a symbol and a name chosen by the token'],
-  [T, "if (typeof x === 'bigint') return x.toString();", "if (typeof x === 'bigint') return Number(x).toString();", 'get_quote: amount "1" is 10^d base units'],
+  [T, "if (typeof y === 'bigint') return y.toString();", "if (typeof y === 'bigint') return Number(y).toString();", 'get_quote: amount "1" is 10^d base units'],
   [S, "typeof err.code === 'string' ? err.code : 'error'", "'error'", ['get_quote: more fractional digits', 'chain id: a node that answers chain 1', 'amounts: amount and amountIn together']],
   [S, 'if (a.amount && a.amountIn) {', 'if (false) {', 'amounts: amount and amountIn together'],
   [S, 'if (!a.amount && !a.amountIn) {', 'if (!a.amount) {', 'faults: between the two sweeps the same node, healthy, quotes'],
@@ -99,23 +113,23 @@ const M = [
   [S, 'stringify({ ok: false, code,', 'stringify({ ok: true, code,', FAULTS],
   // The server scrubs every error once more on its way out. The SDK it is built on already
   // answers without the URL, so whether any check can see this second wall is measured here.
-  [S, 'error: tokenText(scrubUrls(error), 400)', 'error: tokenText(error, 400)', FAULTS, { measure: 'second wall behind the SDK: SURVIVED means no fault in this suite gets a URL past the SDK' }],
+  [S, 'error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'error: tokenText(redact(error, SECRETS) ?? WITHHELD, 400)', FAULTS, { measure: 'second wall behind the SDK: SURVIVED means no fault in this suite gets a URL past the SDK' }],
   // fin-1111, uid 4005 (MCP half): the error envelope is cleaned and capped here, whatever the SDK
   // under it lets through. Measured against @blazephoenix/sdk 1.2.1; once the SDK answers a
   // revert as a revert these two can only be seen by a check that reaches fail() another way.
-  [S, 'error: tokenText(scrubUrls(error), 400)', 'error: scrubUrls(error)', SIM],
-  [S, 'tokenText(scrubUrls(error), 400)', 'tokenText(scrubUrls(error), 4000)', SIM],
+  [S, 'error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'error: scrubUrls(redact(error, SECRETS) ?? WITHHELD)', SIM],
+  [S, 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 4000)', SIM],
   // uid 4194: every string on its way out is cleaned by what it holds, under any key and at any
   // depth; one mutant per sub-class of the class, per vector, and per thing the cleaner must keep.
-  [S, 'text: stringify({ ok: false, code, error: tokenText(scrubUrls(error), 400) })', 'text: JSON.stringify({ ok: false, code, error: scrubUrls(error) })', SIM],
+  [S, 'text: stringify({ ok: false, code, error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400) }, SEAL)', 'text: JSON.stringify({ ok: false, code, error: scrubUrls(redact(error, SECRETS) ?? WITHHELD) })', SIM],
   [T, '    return visibleText(x);\n  }, 2);', '    return x;\n  }, 2);', [KEYS, NEST, ARR, SVS, S2060, SAD, STAG, SCS, SALL]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\p{Variation_Selector}])', [SVS, DIN, HAND]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\u{2060}-\\u{2065}])', [S2060, HAND]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\u{AD}])', [SAD, HAND]],
   [T, "    .replace(/[\\u{E0000}-\\u{E007F}]/gu, '') // tag characters: invisible text a model still reads\n    .replace(/(?![\\t\\n])", '    .replace(/(?![\\t\\n\\u{E0000}-\\u{E007F}])', [STAG, TAG]],
   [T, "    .replace(/\\p{Cs}/gu, ' ');", '    ;', SCS],
-  [T, "if (typeof x !== 'string') return x;", "if (typeof x !== 'string' || /^\\d+$/.test(k)) return x;", ARR],
-  [T, "if (typeof x !== 'string') return x;", "if (typeof x !== 'string' || k === '') return x;", NEST],
+  [T, "if (typeof y !== 'string') return y;", "if (typeof y !== 'string' || /^\\d+$/.test(k)) return y;", ARR],
+  [T, "if (typeof y !== 'string') return y;", "if (typeof y !== 'string' || k === '') return y;", NEST],
   [T, "    if (k === 'reason') return tokenText(x, 200);\n", '', TOK],
   [T, '(?![\\t\\n])', '', LEGIT],
   [T, '    return visibleText(x);', '    return tokenText(x, 1e9);', LEGIT],
@@ -130,6 +144,12 @@ const M = [
   [S, 'pathOf(quote.route) !== pathOf(ex.route)', 'stringify(quote.route) !== stringify(ex.route)', XAMT],
   [S, '        } catch (e) {\n          throw Object.assign(new Error(`eth_blockNumber failed', '        } catch (e) {\n          if (e) throw e;\n          throw Object.assign(new Error(`eth_blockNumber failed', XBN],
   [S, 'await client.rpc.defaultChain()', 'resolveChain(a.chain as never)', XDEF],
+  // recipient / from: the zero address is refused at the boundary, per site, and only the zero address.
+  [S, 'address.refine((s) => !/^0x0{40}$/.test(s),', 'address.refine((s) => true || !/^0x0{40}$/.test(s),', [ZR, ZF, ZS]],
+  [S, 'address.refine((s) => !/^0x0{40}$/.test(s),', 'address.refine((s) => !/^0x0{39}/.test(s),', ZONE],
+  [S, "  recipient: party.describe('who receives tokenOut'),", "  recipient: address.describe('who receives tokenOut'),", [ZR, ZS]],
+  [S, "  from: party.optional().describe(", "  from: address.optional().describe(", ZF],
+  [S, "from: party.describe('the account the simulation runs from')", "from: address.describe('the account the simulation runs from')", ZS],
 ];
 
 
@@ -155,7 +175,7 @@ const TPM = [
   ['TPM-15', P, "headers: { 'user-agent': USER_AGENT }, redirect", "headers: { 'user-agent': USER_AGENT, 'x-client': 'blazephoenix' }, redirect", ['tp golden request: the init', 'tp stdio privacy: one request']],
   ['TPM-16', P, 'await getJson(STOCKGUARD_BOARD, o)', 'await getJson(`${STOCKGUARD_BOARD}&address=${input.address}`, o)', ['tp golden request: StockGuard asks', 'tp golden request: the init']],
   ['TPM-17', P, '    }, ms);', '    }, ms + 3000);', ['tp failure: throw, HTML', 'tp timeout: a request that never answers']],
-  ['TPM-18', P, '      ctl.abort();\n', '', 'tp timeout: the request is aborted'],
+  ['TPM-18', P, 'timer = setTimeout(() => {\n      ctl.abort();\n', 'timer = setTimeout(() => {\n', 'tp timeout: the request is aborted'],
   ['TPM-19', P, '? o.timeoutMs : 4000;', '? o.timeoutMs / 10 : 4000;', 'tp timeout: an answer well inside'],
   ['TPM-20', P, 'if (res.status !== 200)', 'if (res.status < 200 || res.status > 299)', 'tp failure: throw, HTML'],
   ['TPM-21', P, 'if (b.listed === true)', 'if (b.listed)', 'tp failure: throw, HTML'],
@@ -181,29 +201,214 @@ const TPM = [
   // The identity check guards every verdict, not only a listing; the fixture is pinned by sha256 in all three repos.
   ['TPM-41', P, '    if (b.chain !== c.chain || ', '    if (b.listed === true) if (b.chain !== c.chain || ', 'tp golden Proof of Stock: every fixture case'],
   ['TPM-42', 'scripts/fixtures/thirdparty-golden.json', '"generated": "2026-11-30"', '"generated": "2026-11-31"', 'tp golden fixture sha256'],
+  // 7727: an answer past MAX_BODY_CHARS reads unavailable; a streamed one is dropped before it is all read.
+  ['TPM-43', P, 'if (text.length > MAX_BODY_CHARS) {', 'if (text.length > MAX_BODY_CHARS * 1000) {', 'tp body cap: a streamed answer is dropped'],
+  ['TPM-44', P, "        if (text.length > MAX_BODY_CHARS) throw new Error('body too large');\n", '', 'tp body cap: an answer past'],
+  ['TPM-45', P, "if (text.length > MAX_BODY_CHARS) throw", "if (text.length >= MAX_BODY_CHARS) throw", 'tp body cap: an answer past'],
+  ['TPM-46', P, 'MAX_BODY_CHARS = 2_000_000;', 'MAX_BODY_CHARS = 4_000_000;', ['tp body cap: an answer past', 'tp body cap: a streamed answer is dropped']],
+  ['TPM-47', P, "      reader?.cancel().catch(() => {});\n      reject(new Error('timeout'));", "      reject(new Error('timeout'));", 'tp body cap: the deadline cancels'],
   ['TPM-29', S, "address: address.describe('the token address to check (0x address)')", "address: z.string().describe('the token address to check (0x address)')", 'tp stdio tools: a malformed address'],
+  // navUsd <= 0 reads no_nav (as the SDK): the guard, its boundary at zero, and the first positive NAV.
+  ['TPM-48', P, ' || row.navUsd <= 0) {', ') {', 'tp nav non-positive: a NAV of zero or below'],
+  ['TPM-49', P, ' || row.navUsd <= 0) {', ' || row.navUsd < 0) {', 'tp nav non-positive: a NAV of zero or below'],
+  ['TPM-50', P, ' || row.navUsd <= 0) {', ' || row.navUsd <= Number.MIN_VALUE) {', 'tp nav non-positive: the smallest positive NAV'],
+];
+
+// scripts/test-scrub.mjs (redaction by the configured secret, src/redact.ts) and the checks of
+// scripts/test-properties.mjs that send the configured URL over stdio. Each fixture case is paired
+// by name: a mutant that stops redacting must turn red every case the fixture changes, one that
+// redacts everything every case whose answer is not the mark. Run them alone with `scr`.
+const R = 'src/redact.ts';
+const SV = JSON.parse(readFileSync('scripts/fixtures/scrub-vectors.json', 'utf8')).cases;
+const cases = (layer, keep) => SV.filter((c) => c.layer === layer && keep(c)).map((c) => `scrub ${layer}: ${c.name}`);
+const SECRET = 'secret: the configured RPC key never reaches the agent';
+const MARK = '[redacted]';
+const SCR = [
+  ['SCR-1', S, 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'tokenText(scrubUrls(error), 400)', SECRET, 'properties'],
+  ['SCR-2', S, 'SECRETS = rpcSecrets(rpc);', '', [SECRET, 'secret: a successful answer that quotes the configured URL is sealed'], 'properties'],
+  ['SCR-3', R, '(a) => [a, unquote(a)].flatMap(jsonForms),', '', 'scrub redact: json-escaped query value F3'],
+  ['SCR-4', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', 'scrub gap redact: key split by U+FFF9'],
+  ['SCR-5', R, 'const k = cps(low) === 1 ? low : c;', 'const k = c;', 'scrub redact: upper case'],
+  ['SCR-6', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', '', ['scrub redact: credential of SHORT-1 withholds', 'scrub redact: short password withholds']],
+  ['SCR-7', R, 'if (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b])) {', 'if (a >= 0 || (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b]))) {', ['scrub redact: short segment only where it stands alone', 'scrub redact: short segment with a gap inside a word stays']],
+  ['SCR-8', R, 'if (p.at) longs.add(', 'if (p.at && !p.at) longs.add(', 'scrub redact: basic auth header F5'],
+  ['SCR-9', R, '(a) => quote(unquote(a)),', '', 'scrub redact: percent-encoded segment F2'],
+  ['SCR-10', R, '(a) => [a, unquote(a)].map(html),', '', 'scrub redact: html-escaped query value F4'],
+  ['SCR-11', R, '(a) => [unquote(a)],', '', 'scrub F1: a decoded quote in the path is redacted whole'],
+  ['SCR-12', R, "rpartition(p.netloc, '@')[2] + p.path]", 'p.netloc + p.path]', 'scrub seal: seal: host and path without the user info'],
+  ['SCR-13', R, '    if (!p.host) continue;\n', '', 'scrub seal: seal: a url with no host'],
+  ['SCR-14', T, 'const x = seal(y);', 'const x = y;', 'stringify: the configured URL is sealed'],
+  ['SCR-15', R, 'i = s.sk.indexOf(f, i + f.length);', 'i = -1;', 'scrub redact: key at start and end'],
+  ['SCR-16', R, 'return Object.values(cfg as Record<string, unknown>).flatMap(rpcSecrets);', 'return [];', 'rpcSecrets: every URL'],
+  ['SCR-17', R, 'export function redact(text: string, secrets: readonly string[]): string | null {', 'export function redact(text: string, secrets: readonly string[]): string | null {\n  if (text.length >= 0) return text;', cases('redact', (c) => c.expect !== c.text)],
+  ['SCR-18', R, '  for (const p of byKey) text = alone(text, sk(p));\n  return text;', '  for (const p of byKey) text = alone(text, sk(p));\n  return MARK;', cases('redact', (c) => c.expect !== MARK && c.expect !== null)],
+  ['SCR-19', R, 'return keys.length ? cut(text, keys) : text;', 'return text;', cases('seal', (c) => c.expect !== c.text)],
+  ['SCR-20', R, 'return keys.length ? cut(text, keys) : text;', 'return MARK;', cases('seal', (c) => c.expect !== MARK)],
+  ['SCR-21', 'scripts/fixtures/scrub-vectors.json', '"short": 4', '"short": 5', "scrub: the short length and the mark are the fixture's"],
+  ['SCR-22', 'scripts/fixtures/scrub-vectors.json', '"name": "fragment",\n   "layer": "redact",', '"name": "fragment",\n   "layer": "seal",', 'scrub: the fixture holds'],
+  ['SCR-23', R, 'keys.length ? (s) => cut(s, keys) : (s) => s;', 'keys.length ? (s) => cut(s, keys) : (s) => `${s} `;', 'stringify: without secrets the seal changes nothing'],
+  ['SCR-24', R, 'keys.length ? (s) => cut(s, keys) :', "keys.length ? (s) => cut(s, [...keys, '/v2/']) :", 'stringify: an answer without the URL comes back unchanged'],
+  ['SCR-25', R, "if (typeof cfg === 'string') return cfg.trim() ? [cfg] : [];", "if (typeof cfg === 'string') return [];", ['rpcSecrets: one URL', 'rpcSecrets: every URL']],
+  ['SCR-26', R, '.flatMap(rpcSecrets);\n  }\n  return [];', ".flatMap(rpcSecrets);\n  }\n  return ['undefined'];", 'rpcSecrets: no configuration, no secret'],
+  ['SCR-27', S, 'SEAL = sealer(SECRETS);', '', 'secret: a successful answer that quotes the configured URL is sealed', 'properties'],
+  ['SCR-28', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', 'if (creds.some((c) => cps(sk(c)) <= SHORT)) return null;', 'scrub redact: credential of SHORT is redacted'],
+  ['SCR-29', R, 'for (const s of segs) if (cps(sk(s)) > 0 && cps(sk(s)) < SHORT) shorts.add(s);', '', 'scrub redact: short segment only where it stands alone'],
+  ['SCR-30', R, '/^[A-Za-z0-9]$/.test(c)', '/^[A-Za-z0-9_]$/.test(c)', 'scrub redact: short segment next to an underscore'],
+  ['SCR-31', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}]$/u', ['scrub gap redact: key split by U+2065', 'scrub gap seal: url split by U+2065']],
+  ['SCR-32', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cs}]$/u', ['scrub redact: key split by zero width space', 'scrub redact: key split by soft hyphen', 'scrub redact: short segment split by zero width space']],
+];
+
+// verify_calldata (src/verify.ts, the tool in src/server.ts, the Hermes-judged fixture): one mutant per rule.
+const V = 'src/verify.ts';
+const VV = (...names) => names.map((n) => `verify vector: ${n}`);
+const ACCEPT = VV('plain swapExactIn on Base', 'Base Builder Code suffix, once', 'plain swapExactIn on Optimism', 'to is the Router in lower case',
+  'value 0x0', 'recipient asked in checksum case', 'userMinOut equal to the minimum', 'userMinOut above the minimum', 'minimum 0 asked, 1 encoded',
+  'deadline now + 1', 'deadline now + 3600', 'exact deadline asked, equal', 'two hops that chain');
+const VC = [
+  ['VC-1', V, 'if (tx.to.toLowerCase() !== router.toLowerCase())', 'if (false)', VV('to is not the Router')],
+  ['VC-2', V, 'tx.to.toLowerCase() !== router.toLowerCase()', 'tx.to !== router', VV('to is the Router in lower case')],
+  ['VC-3', V, "if (BigInt(tx.value ?? '0') !== 0n)", 'if (false)', VV('value 1 wei')],
+  ['VC-4', V, "BigInt(tx.value ?? '0') !== 0n", "(tx.value ?? '0') !== '0'", VV('value 0x0')],
+  ['VC-5', V, 'const tagged = chainId === 8453 &&', 'const tagged = false &&', VV('Base Builder Code suffix, once')],
+  ['VC-6', V, 'chainId === 8453 && data.length', 'data.length', VV('Base Builder Code suffix on Optimism')],
+  ['VC-7', V, 'if (tagged) data = data.slice(', 'if (tagged) while (data.endsWith(BASE_BUILDER_SUFFIX.slice(2))) data = data.slice(', VV('Base Builder Code suffix, twice')],
+  ['VC-8', V, 'if (encodeSwapExactIn(d.route', 'if (false && encodeSwapExactIn(d.route', VV('one trailing byte', 'one trailing zero word', 'a dirty recipient word')],
+  ['VC-9', V, 'if (data.slice(0, 10) !== SWAP_EXACT_IN) throw', 'if (false) throw', VV('another selector')],
+  ['VC-10', V, 'throw early(`calldata does not decode as swapExactIn: ${', 'throw e; (`calldata does not decode as swapExactIn: ${', VV('truncated by one byte')],
+  ['VC-11', V, 'if (d.amountIn !== want.amountIn) bad.push', 'if (false) bad.push', VV('amountIn one above', 'amountIn one below', 'amountIn and recipient both wrong')],
+  ['VC-12', V, 'd.amountIn !== want.amountIn', 'd.amountIn > want.amountIn', VV('amountIn one below')],
+  ['VC-13', V, 'if (d.recipient.toLowerCase() !== want.recipient.toLowerCase()) bad.push', 'if (false) bad.push', VV('recipient another address', 'amountIn and recipient both wrong')],
+  ['VC-14', V, 'd.recipient.toLowerCase() !== want.recipient.toLowerCase()', 'd.recipient !== want.recipient', VV('plain swapExactIn on Base')],
+  ['VC-15', V, 'else if (ZERO.test(d.recipient)) bad.push', 'else if (false) bad.push', VV('recipient the zero address, asked and encoded')],
+  ['VC-16', V, 'want.minOut > 1n ? want.minOut : 1n', 'want.minOut', VV('minimum 0 asked, 0 encoded')],
+  ['VC-17', V, 'if (d.userMinOut < floor)', 'if (d.userMinOut + 1n < floor)', VV('userMinOut one below the minimum')],
+  ['VC-18', V, 'if (d.userMinOut < floor)', 'if (d.userMinOut <= floor)', VV('userMinOut equal to the minimum')],
+  ['VC-19', V, 'if (want.deadline !== undefined && d.deadline !== want.deadline)', 'if (false)', VV('exact deadline asked, one off')],
+  ['VC-20', V, 'if (!(now < d.deadline &&', 'if (!(now <= d.deadline &&', VV('deadline now')],
+  ['VC-21', V, 'd.deadline <= now + MAX_DEADLINE_SEC))', 'd.deadline < now + MAX_DEADLINE_SEC))', VV('deadline now + 3600')],
+  ['VC-22', V, 'export const MAX_DEADLINE_SEC = 3600n;', 'export const MAX_DEADLINE_SEC = 3601n;', VV('deadline now + 3601')],
+  ['VC-23', V, 'if (!(now < d.deadline &&', 'if (!(now + 1n < d.deadline &&', VV('deadline now + 1')],
+  ['VC-24', V, 'if (!routeIsConsistent(d.route, want.tokenIn as Hex, want.tokenOut as Hex)) bad.push', 'if (false) bad.push',
+    VV('route starts in another token', 'route ends in another token', 'two hops that do not chain', 'no hops', 'a hop with no legs')],
+  ['VC-25', V, 'if (bad.length) throw refuse(', 'if (bad.length || true) throw refuse(', [...ACCEPT, 'verify stdio: fresh calldata to the Base Router is accepted']],
+  ['VC-26', S, "'verify_calldata',", "'verify_calldata_x',", ['verify stdio: the tool is listed, read-only', 'verify stdio: fresh calldata to the Base Router is accepted']],
+  ['VC-27', S, 'verifyCalldata(chainId, contracts.router,', 'verifyCalldata(chainId, a.to,', ['verify stdio: the Router comes from the registry, not from the transaction']],
+  ['VC-28', S, 'client.resolveDeployment({ chain: chainId, version: a.version })', 'client.resolveDeployment({ chain: chainId })', ['verify stdio: the version selects the deployment']],
+  ['VC-29', S, 'BigInt(Math.floor(Date.now() / 1000)));', 'BigInt(Math.floor(Date.now() / 1000)) - 600n);', ['verify stdio: an expired deadline is refused against the clock']],
+  ['VC-30', S, "z.string().regex(/^\\d+$/, 'expected an integer string in base units')", 'z.string()', ['verify stdio: the schema names a malformed amount']],
+  ['VC-31', S, "z.string().regex(/^0x(?:[0-9a-fA-F]{2})+$/, 'expected 0x-prefixed hex bytes')", 'z.string()', ['verify stdio: the schema names malformed data']],
+  ['VC-32', S, "z.string().regex(/^(?:0x[0-9a-fA-F]+|\\d+)$/, 'expected a decimal or 0x hex integer')", 'z.string()', ['verify stdio: the schema names a malformed value']],
+  ['VC-33', 'scripts/fixtures/verify-vectors.json', '"baseBuilderSuffix": "0x6263', '"baseBuilderSuffix": "0x6363',
+    ['verify fixture sha256', 'verify: the Base Builder Code suffix is the same bytes in the SDK and in Hermes']],
+  ['VC-34', V, 'const early = (why: string) => (bad.length ?', 'const early = (why: string) => (false ?',
+    ['verify early refusal: another selector', 'verify early refusal: truncated by one byte', 'verify early refusal: one trailing byte', 'verify stdio: a refusal by selector also names']],
+];
+
+// get_token_info look-alike (uid 8031): the reading is the SDK's, so the mutants are on the wiring
+// (what is read, where it lands, how the two verdicts join) and on the pinned fixture.
+const LAF = 'scripts/fixtures/lookalike-vectors.json';
+const LAC = JSON.parse(readFileSync(LAF, 'utf8')).cases;
+const LS = (...names) => names.map((n) => `lookalike stdio symbol: ${n}`);
+const LN = (...names) => names.map((n) => `lookalike stdio name: ${n}`);
+const LSUS = LAC.filter((c) => c.report.suspicious).map((c) => c.name);
+const LPLAIN = LAC.filter((c) => !c.report.suspicious).map((c) => c.name);
+const LHIDDEN = ['a zero-width space inside', 'a tag character inside', 'a right-to-left override at the end', 'a soft hyphen inside', 'a control character at the start'];
+const LA = [
+  ['LA-1', S, 'return { ...info, lookalike: { suspicious: symbol.suspicious || name.suspicious, symbol, name } };', 'return info;',
+    [...LS(...LAC.map((c) => c.name)), ...LN(...LAC.map((c) => c.name))]],
+  ['LA-2', S, 'suspicious: symbol.suspicious || name.suspicious,', 'suspicious: name.suspicious,', LS(...LSUS)],
+  ['LA-3', S, 'suspicious: symbol.suspicious || name.suspicious,', 'suspicious: symbol.suspicious,', LN(...LSUS)],
+  ['LA-4', S, 'suspicious: symbol.suspicious || name.suspicious,', 'suspicious: true,', [...LS(...LPLAIN), ...LN(...LPLAIN)]],
+  // read on the cleaned text (what stringify shows): the hidden characters are gone before the reading
+  ['LA-5', S, 'const symbol = lookalike(info.symbol);', 'const symbol = lookalike(tokenText(info.symbol));', LS(...LHIDDEN)],
+  ['LA-6', S, 'const name = lookalike(info.name);', 'const name = lookalike(info.symbol);', LN(...LSUS)],
+  // one recorded report changed and the pin left alone: the pin and the parity check both see it
+  ['LA-7', LAF, '"skeleton": "WRAPPEDETHER"', '"skeleton": "WRAPPEDETHEP"', ['lookalike fixture sha256', 'lookalike: the installed SDK gives every fixture report']],
+];
+
+// The runner's own guards (scripts/test-mutants-guard.mjs). The target is this file, so every `old`
+// is split in two here: written whole, it would occur twice and read as STALE.
+const MG = 'scripts/mutants.mjs';
+const GUNK = ['a catalogue name that does not exist is refused', 'a number that names no ATQ-periferia mutant is refused', 'a known number next to an unknown name is still refused'];
+const MGD = [
+  ['MGD-1', MG, 'if (unknown' + '.length) {', 'if (false) {', GUNK],
+  ['MGD-2', MG, 'if (!picked' + '.length) {', 'if (false) {', ['an empty catalogue is refused', 'a shard that picks no mutant is refused']],
+  ['MGD-3', MG, 'only.includes(m.n) : ' + 'true));', 'only.includes(m.n) : false));', 'no argument picks every mutant'],
+  ['MGD-4', MG, "tp: (m) => m.suite " + "=== 'third-party'", "tp: (m) => m.suite !== 'third-party'", 'tp picks the third_party_signals catalogue'],
+  ['MGD-5', MG, 'only.length ? ' + 'only.includes(m.n)', 'only.length ? !only.includes(m.n)', 'numbers pick exactly those ATQ-periferia mutants'],
+  // the selection line the probe copies anchor on moved: the test must say so, not test nothing
+  ['MGD-6', MG, 'const rows = [' + '];', 'const rows = [ ];', 'the probe copies of the runner found their anchors'],
+  // shard=K/N: the CI matrix runs N shards, and only their union is the catalogue
+  ['MGD-7', MG, 'i % shard.n === ' + 'shard.k - 1', 'i % shard.n === 0', 'the shards of N partition the selection'],
+  ['MGD-8', MG, 'if (shardArgs.length && ' + '!shard) {', 'if (false) {', 'a malformed or repeated shard is refused'],
+  ['MGD-9', MG, 'Number(spec[1]) <= ' + 'Number(spec[2])', 'true', 'a malformed or repeated shard is refused'],
+  ['MGD-10', MG, 'shardArgs.length === ' + '1 ?', 'shardArgs.length >= 1 ?', 'a malformed or repeated shard is refused'],
+  ['MGD-11', MG, '!picked.includes(m) && ' + '!m.opt?.measure', '!picked.includes(m)', 'a shard credits the checks of the other shards'],
+  ['MGD-12', MG, 'new Set(selected' + '.map((m) => (named', 'new Set(picked.map((m) => (named', 'a shard measures completeness on every suite of the selection'],
+  ['MGD-13', MG, 'if (named.length && ' + 'only.length) {', 'if (false) {', 'a catalogue name next to a number is refused'],
+  ['MGD-14', MG, 'if (named.length && ' + 'only.length) {', 'if (named.length && args.length > 1) {', 'a catalogue name with a shard is still accepted'],
 ];
 
 const SUITES = {
   properties: ['node', 'scripts/test-properties.mjs'],
   'third-party': ['node', 'scripts/test-thirdparty.mjs'],
+  scrub: ['node', 'scripts/test-scrub.mjs'],
+  verify: ['node', 'scripts/test-verify.mjs'],
+  lookalike: ['node', 'scripts/test-lookalike.mjs'],
+  'mutants-guard': ['node', 'scripts/test-mutants-guard.mjs'],
 };
 const ALL = [
   ...M.map(([file, old, neu, tests, opt], i) => ({ id: `ATQ-periferia-${i + 1}`, n: i + 1, file, old, neu, tests, opt, suite: 'properties' })),
   ...TPM.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'third-party' })),
+  ...SCR.map(([id, file, old, neu, tests, suite = 'scrub']) => ({ id, file, old, neu, tests, suite, scr: true })),
+  ...VC.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'verify' })),
+  ...LA.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'lookalike' })),
+  ...MGD.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'mutants-guard' })),
 ];
+// A named catalogue runs alone; every other argument must be the number of an ATQ-periferia mutant.
+// Anything else is refused, and so is a run that picks no mutant: `0 mutants` and exit 0 is a green
+// that proves nothing (a catalogue name dropped in a merge would read as Number('xx') = NaN).
+const NAMED = {
+  tp: (m) => m.suite === 'third-party',
+  scr: (m) => m.scr,
+  vc: (m) => m.suite === 'verify',
+  la: (m) => m.suite === 'lookalike',
+  mg: (m) => m.suite === 'mutants-guard',
+};
 const args = process.argv.slice(2);
-const tpOnly = args.includes('tp');
-const only = args.filter((a) => a !== 'tp').map(Number);
-const picked = ALL.filter((m) => (tpOnly ? m.suite === 'third-party' : only.length ? only.includes(m.n) : true));
-const used = [...new Set(picked.map((m) => m.suite))];
+// `shard=K/N` (CI matrix job K of N) keeps every N-th mutant of the selection, from the K-th: the N
+// shards are disjoint and together they are the selection. A malformed or repeated shard is refused.
+const shardArgs = args.filter((a) => a.startsWith('shard='));
+const spec = shardArgs.length === 1 ? shardArgs[0].match(/^shard=([1-9][0-9]*)\/([1-9][0-9]*)$/) : null;
+const shard = spec && Number(spec[1]) <= Number(spec[2]) ? { k: Number(spec[1]), n: Number(spec[2]) } : null;
+if (shardArgs.length && !shard) { console.error(`bad shard: ${shardArgs.join(' ')} (expected one shard=K/N with 1 <= K <= N)`); process.exit(2); }
+const rest = args.filter((a) => !a.startsWith('shard='));
+const named = rest.filter((a) => Object.hasOwn(NAMED, a));
+const only = rest.filter((a) => !Object.hasOwn(NAMED, a)).map(Number);
+const unknown = rest.filter((a) => !Object.hasOwn(NAMED, a) && !ALL.some((m) => m.n !== undefined && m.n === Number(a)));
+if (unknown.length) { console.error(`unknown argument: ${unknown.join(' ')} (expected ${Object.keys(NAMED).join(', ')} or an ATQ-periferia number)`); process.exit(2); }
+// A name picks its catalogue and ignores the numbers, while the numbers turn the completeness checks off:
+// `scr 7` would run SCR-* without them. Names or numbers, never both; a shard goes with either.
+if (named.length && only.length) { console.error(`mixed selection: ${rest.join(' ')} (a catalogue name runs alone: give names or ATQ-periferia numbers, not both)`); process.exit(2); }
+const selected = ALL.filter((m) => (named.length ? named.some((k) => NAMED[k](m)) : only.length ? only.includes(m.n) : true));
+const picked = shard ? selected.filter((m, i) => i % shard.n === shard.k - 1) : selected;
+if (!picked.length) { console.error('no mutant picked: a run of 0 mutants proves nothing'); process.exit(2); }
+// `scr` measures completeness on scripts/test-scrub.mjs only: its stdio checks sit in the
+// properties suite, whose other checks belong to the ATQ-periferia catalogue.
+// A shard measures completeness like the whole selection: every suite of the selection, and the checks
+// paired with another shard's mutants are credited (that shard fails if one of them lives). A measured
+// mutant may live and pass, so its checks are never credited: a shard fails closed, never open.
+const used = [...new Set(selected.map((m) => (named.includes('scr') && m.scr ? 'scrub' : m.suite)))];
+const credited = selected.filter((m) => !picked.includes(m) && !m.opt?.measure);
+const logDir = process.env.MUTANT_LOG_DIR;
+if (logDir) mkdirSync(logDir, { recursive: true });
 const rows = [];
-const dead = new Set();   // paired name prefixes with a killed mutant
+const dead = new Set(credited.flatMap((m) => [m.tests].flat()));   // paired name prefixes with a killed mutant
 const build = () => spawnSync(BUILD[0], BUILD.slice(1), { encoding: 'utf8', timeout: 180_000 });
 const suite = (name) => spawnSync(SUITES[name][0], SUITES[name].slice(1), { encoding: 'utf8', timeout: 180_000 });
 const summary = (name, failed = '\\d+') => new RegExp(`^${name}: \\d+ passed, ${failed} failed$`, 'm');
 if (build().status !== 0) { console.error('the clean source does not build'); process.exit(2); }
-// Completeness is measured on a full run (no args) or on `tp`; a run by number skips it.
+// Completeness is measured on a full run (no args), on a named catalogue, and on a shard of those; a run by number skips it.
 const complete = !only.length;
 const clean = {};
 for (const name of complete ? used : []) {
@@ -226,6 +431,7 @@ for (const { id, file, old, neu, tests, opt, suite: sname } of picked) {
       if (b.status !== 0) { verdict = 'INCONCLUSIVE'; note = `the mutant does not build: ${`${b.stdout}`.trim().split('\n')[0]?.slice(0, 160)}`; } else {
         const run = suite(sname);
         const text = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+        if (logDir) writeFileSync(`${logDir}/${id}.log`, `MUTANT ${id} in ${file}\n--- ${old}\n+++ ${neu}\npaired: ${names.join(' | ')}\n\n${text}`);
         const red = text.split('\n').filter((l) => l.startsWith('  ✗ ')).map((l) => l.slice(4));
         const reached = summary(sname).test(text);
         const hit = names.filter((n) => red.some((l) => l.startsWith(n)));
@@ -246,6 +452,6 @@ const n = (v) => rows.filter((r) => r.verdict === v).length;
 console.log(`\n${rows.length} mutants: ${n('KILLED')} killed, ${n('SURVIVED')} survived, ${n('INCONCLUSIVE')} inconclusive, ${n('STALE')} stale, measured ${n('MEASURED-KILLED')} killed / ${n('MEASURED-SURVIVED')} survived`);
 // Completeness: every check of the clean run must be the paired check of a killed mutant.
 const orphans = Object.values(clean).flatMap((t) => t.split('\n')).filter((l) => l.startsWith('  ✓ ')).map((l) => l.slice(4)).filter((c) => ![...dead].some((p) => c.startsWith(p)));
-if (complete) console.log(`checks without a dead mutant (${used.join(', ')}): ${orphans.length}${orphans.map((o) => `\n  - ${o}`).join('')}`);
+if (complete) console.log(`checks without a dead mutant (${used.join(', ')}${shard ? `; shard ${shard.k}/${shard.n} of ${selected.length}, the checks of ${credited.length} mutants of the other shards credited` : ''}): ${orphans.length}${orphans.map((o) => `\n  - ${o}`).join('')}`);
 if (!rebuilt || dirty || marker) { console.error(`not clean after the run (rebuilt: ${rebuilt}):\n${dirty}\n${marker}`); process.exit(2); }
 process.exit(rows.every((r) => r.verdict === 'KILLED' || r.verdict.startsWith('MEASURED-')) && orphans.length === 0 ? 0 : 1);
