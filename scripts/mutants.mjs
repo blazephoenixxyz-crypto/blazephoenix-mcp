@@ -226,7 +226,7 @@ const SCR = [
   ['SCR-1', S, 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'tokenText(scrubUrls(error), 400)', SECRET, 'properties'],
   ['SCR-2', S, 'SECRETS = rpcSecrets(rpc);', '', [SECRET, 'secret: a successful answer that quotes the configured URL is sealed'], 'properties'],
   ['SCR-3', R, '(a) => [a, unquote(a)].flatMap(jsonForms),', '', 'scrub redact: json-escaped query value F3'],
-  ['SCR-4', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}]$/u', '/^[\\s\\p{Cc}\\p{Cs}]$/u', ['scrub redact: key split by zero width space', 'scrub redact: key split by soft hyphen', 'scrub redact: short segment split by zero width space']],
+  ['SCR-4', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', 'scrub gap redact: key split by U+FFF9'],
   ['SCR-5', R, 'const k = cps(low) === 1 ? low : c;', 'const k = c;', 'scrub redact: upper case'],
   ['SCR-6', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', '', ['scrub redact: credential of SHORT-1 withholds', 'scrub redact: short password withholds']],
   ['SCR-7', R, 'if (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b])) {', 'if (a >= 0 || (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b]))) {', ['scrub redact: short segment only where it stands alone', 'scrub redact: short segment with a gap inside a word stays']],
@@ -253,6 +253,8 @@ const SCR = [
   ['SCR-28', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', 'if (creds.some((c) => cps(sk(c)) <= SHORT)) return null;', 'scrub redact: credential of SHORT is redacted'],
   ['SCR-29', R, 'for (const s of segs) if (cps(sk(s)) > 0 && cps(sk(s)) < SHORT) shorts.add(s);', '', 'scrub redact: short segment only where it stands alone'],
   ['SCR-30', R, '/^[A-Za-z0-9]$/.test(c)', '/^[A-Za-z0-9_]$/.test(c)', 'scrub redact: short segment next to an underscore'],
+  ['SCR-31', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}]$/u', ['scrub gap redact: key split by U+2065', 'scrub gap seal: url split by U+2065']],
+  ['SCR-32', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cs}]$/u', ['scrub redact: key split by zero width space', 'scrub redact: key split by soft hyphen', 'scrub redact: short segment split by zero width space']],
 ];
 
 // verify_calldata (src/verify.ts, the tool in src/server.ts, the Hermes-judged fixture): one mutant per rule.

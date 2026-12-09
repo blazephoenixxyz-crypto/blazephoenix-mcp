@@ -39,6 +39,21 @@ for (const [text, expect] of [['GET /v2/k3y"s3cr3tAb', 'GET [redacted]'], ['node
   check(`scrub F1: a decoded quote in the path is redacted whole: ${text}`, got === expect, `${JSON.stringify(text)} -> ${JSON.stringify(got)}, expected ${JSON.stringify(expect)}`);
 }
 
+// MCP-local vectors for the characters skipped when text is compared, with literal expectations
+// (the shared fixture changes in both repositories at once). U+2065 is default-ignorable but neither
+// Cf nor Cc (it is unassigned): red at 824ac44, where a key split by it reached the transcript whole.
+// U+FFF9 is Cf but not default-ignorable.
+console.log('characters skipped when text is compared (MCP-local)');
+const KEY_URL = ['https://rpc.example.org/v2/k3yS3cr3tAbCdEf'];
+for (const [name, layer, text, expect] of [
+  ['key split by U+2065 (default-ignorable, unassigned)', 'redact', 'key k3yS3cr⁥3tAbCdEf', 'key [redacted]'],
+  ['url split by U+2065 (default-ignorable, unassigned)', 'seal', 'symbol rpc.example.org/v2/k3yS3cr⁥3tAbCdEf', 'symbol [redacted]'],
+  ['key split by U+FFF9 (format, not default-ignorable)', 'redact', 'key k3yS3cr￹3tAbCdEf', 'key [redacted]'],
+]) {
+  const got = layer === 'seal' ? seal(text, KEY_URL) : redact(text, KEY_URL);
+  check(`scrub gap ${layer}: ${name}`, got === expect, `${JSON.stringify(text)} -> ${JSON.stringify(got)}, expected ${JSON.stringify(expect)}`);
+}
+
 console.log('the seal on every answer');
 const URL1 = 'https://rpc.example.org/v2/k3yS3cr3tAbCdEf';
 const s = sealer([URL1]);

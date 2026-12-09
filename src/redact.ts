@@ -9,19 +9,12 @@
 export const SHORT = 4;
 export const MARK = '[redacted]';
 
-// Default-ignorable code points that are neither format (Cf) nor control (Cc) characters.
-const IGNORABLE: readonly (readonly [number, number])[] = [
-  [0x034f, 0x034f], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180d], [0x180f, 0x180f],
-  [0x3164, 0x3164], [0xfe00, 0xfe0f], [0xffa0, 0xffa0], [0xfff0, 0xfff8], [0xe0000, 0xe0fff],
-];
-
 const cps = (s: string) => [...s].length;
 
-/** White space, control, format, surrogate or default-ignorable: skipped when text is compared. */
+/** White space, control, format, surrogate or default-ignorable: skipped when text is compared.
+ *  Default_Ignorable_Code_Point is the Unicode property itself, unassigned members (U+2065) included. */
 function gap(c: string): boolean {
-  if (/^[\s\p{Cc}\p{Cf}\p{Cs}]$/u.test(c)) return true;
-  const n = c.codePointAt(0)!;
-  return IGNORABLE.some(([a, b]) => a <= n && n <= b);
+  return /^[\s\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]$/u.test(c);
 }
 
 /** s without gap characters, lower-cased where the lower case is one character; for each code unit
