@@ -221,7 +221,12 @@ export function redact(text: string, secrets: readonly string[]): string | null 
     let segs = p.path.split('/').filter((s) => s);
     segs = [...segs, ...segs.map(unquote)];
     for (const k of longsOf([url, p.bare, p.netloc, p.host, p.path, p.query, ...creds, ...segs])) longs.add(k);
-    if (p.at) longs.add(sk(Buffer.from(`${unquote(p.user)}:${unquote(p.pw)}`, 'utf8').toString('base64'))); // F5 Basic
+    if (p.at) { // an Authorization: Basic header the node may print back
+      const b64 = Buffer.from(`${unquote(p.user)}:${unquote(p.pw)}`, 'utf8').toString('base64');
+      const basics = [b64, b64.replace(/\+/g, '-').replace(/\//g, '_')];
+      // F5: base64 or base64url, padded or not, each in every FORMS spelling (%-encoded, JSON, HTML)
+      for (const k of longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))])) longs.add(k);
+    }
     for (const s of segs) if (cps(sk(s)) > 0 && cps(sk(s)) < SHORT) shorts.add(s);
   }
   text = cut(text, order(longs));

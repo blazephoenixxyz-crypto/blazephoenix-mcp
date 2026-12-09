@@ -166,6 +166,60 @@
    "expect": "Authorization: Basic [redacted]"
   },
   {
+   "name": "basic auth F5 with + and /",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55w%3Frd%3E%3E@rpc.example.org/"
+   ],
+   "text": "Authorization: Basic dXNlcjk6cGE1NXc/cmQ+Pg==",
+   "expect": "Authorization: Basic [redacted]"
+  },
+  {
+   "name": "basic auth F5 unpadded",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55w%3Frd%3E%3E@rpc.example.org/"
+   ],
+   "text": "Authorization: Basic dXNlcjk6cGE1NXc/cmQ+Pg",
+   "expect": "Authorization: Basic [redacted]"
+  },
+  {
+   "name": "basic auth F5 base64url",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55w%3Frd%3E%3E@rpc.example.org/"
+   ],
+   "text": "Authorization: Basic dXNlcjk6cGE1NXc_cmQ-Pg==",
+   "expect": "Authorization: Basic [redacted]"
+  },
+  {
+   "name": "basic auth F5 base64url unpadded",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55w%3Frd%3E%3E@rpc.example.org/"
+   ],
+   "text": "Authorization: Basic dXNlcjk6cGE1NXc_cmQ-Pg",
+   "expect": "Authorization: Basic [redacted]"
+  },
+  {
+   "name": "basic auth F5 percent-encoded",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55w%3Frd%3E%3E@rpc.example.org/"
+   ],
+   "text": "auth=dXNlcjk6cGE1NXc%2FcmQ%2BPg%3D%3D denied",
+   "expect": "auth=[redacted] denied"
+  },
+  {
+   "name": "basic auth F5 JSON-escaped slash",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55w%3Frd%3E%3E@rpc.example.org/"
+   ],
+   "text": "{\"auth\":\"Basic dXNlcjk6cGE1NXc\\/cmQ+Pg==\"}",
+   "expect": "{\"auth\":\"Basic [redacted]\"}"
+  },
+  {
    "name": "password alone",
    "layer": "redact",
    "secrets": [
@@ -442,6 +496,24 @@
    ],
    "text": "rpc.example.org:8545/v2/k3yS3cr3tAbCdEf?x=1",
    "expect": "[redacted]"
+  },
+  {
+   "name": "key split by U+2065 (default-ignorable, unassigned)",
+   "layer": "redact",
+   "secrets": [
+    "https://rpc.example.org/v2/k3yS3cr3tAbCdEf"
+   ],
+   "text": "key k3yS3cr\u20653tAbCdEf",
+   "expect": "key [redacted]"
+  },
+  {
+   "name": "seal: url split by U+2065 (default-ignorable, unassigned)",
+   "layer": "seal",
+   "secrets": [
+    "https://rpc.example.org/v2/k3yS3cr3tAbCdEf"
+   ],
+   "text": "symbol rpc.example.org/v2/k3yS3cr\u20653tAbCdEf",
+   "expect": "symbol [redacted]"
   }
  ]
 }

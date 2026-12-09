@@ -231,7 +231,7 @@ const SCR = [
   ['SCR-5', R, 'const k = cps(low) === 1 ? low : c;', 'const k = c;', 'scrub redact: upper case'],
   ['SCR-6', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', '', ['scrub redact: credential of SHORT-1 withholds', 'scrub redact: short password withholds']],
   ['SCR-7', R, 'if (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b])) {', 'if (a >= 0 || (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b]))) {', ['scrub redact: short segment only where it stands alone', 'scrub redact: short segment with a gap inside a word stays']],
-  ['SCR-8', R, 'if (p.at) longs.add(', 'if (p.at && !p.at) longs.add(', 'scrub redact: basic auth header F5'],
+  ['SCR-8', R, 'if (p.at) { // an Authorization: Basic', 'if (p.at && !p.at) { // an Authorization: Basic', ['scrub redact: basic auth header F5', 'scrub redact: basic auth F5']],
   ['SCR-9', R, '(a) => quote(unquote(a)),', '', 'scrub redact: percent-encoded segment F2'],
   ['SCR-10', R, '(a) => [a, unquote(a)].map(html),', '', 'scrub redact: html-escaped query value F4'],
   ['SCR-11', R, '(a) => [unquote(a)],', '', 'scrub F1: a decoded quote in the path is redacted whole'],
@@ -254,8 +254,13 @@ const SCR = [
   ['SCR-28', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', 'if (creds.some((c) => cps(sk(c)) <= SHORT)) return null;', 'scrub redact: credential of SHORT is redacted'],
   ['SCR-29', R, 'for (const s of segs) if (cps(sk(s)) > 0 && cps(sk(s)) < SHORT) shorts.add(s);', '', 'scrub redact: short segment only where it stands alone'],
   ['SCR-30', R, '/^[A-Za-z0-9]$/.test(c)', '/^[A-Za-z0-9_]$/.test(c)', 'scrub redact: short segment next to an underscore'],
-  ['SCR-31', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}]$/u', ['scrub gap redact: key split by U+2065', 'scrub gap seal: url split by U+2065']],
+  ['SCR-31', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}]$/u', ['scrub redact: key split by U+2065', 'scrub seal: seal: url split by U+2065']],
   ['SCR-32', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cs}]$/u', ['scrub redact: key split by zero width space', 'scrub redact: key split by soft hyphen', 'scrub redact: short segment split by zero width space']],
+  // F5 as the Hermes plugin's bp._redact (M210, M211, M212): base64url, unpadded, and every FORMS spelling
+  ['SCR-33', R, "const basics = [b64, b64.replace(/\\+/g, '-').replace(/\\//g, '_')];", 'const basics = [b64];', 'scrub redact: basic auth F5 base64url'],
+  ['SCR-34', R, "longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))])", 'longsOf(basics)', ['scrub redact: basic auth F5 unpadded', 'scrub redact: basic auth F5 base64url unpadded']],
+  ['SCR-35', R, "for (const k of longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))])) longs.add(k);", "for (const k of [...basics, ...basics.map((b) => b.replace(/=+$/, ''))]) longs.add(sk(k));", ['scrub redact: basic auth F5 percent-encoded', 'scrub redact: basic auth F5 JSON-escaped slash']],
+  ['SCR-36', 'scripts/fixtures/scrub-vectors.json', '"_doc": "Shared redaction vectors:', '"_doc": "Shared redaction vectors;', "scrub: the fixture bytes are the Hermes plugin's (sha256)"],
 ];
 
 // verify_calldata (src/verify.ts, the tool in src/server.ts, the Hermes-judged fixture): one mutant per rule.

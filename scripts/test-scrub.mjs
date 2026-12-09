@@ -5,11 +5,15 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { redact, seal, sealer, rpcSecrets, SHORT, MARK } = await import(join(here, '..', 'dist', 'redact.js'));
 const { stringify } = await import(join(here, '..', 'dist', 'text.js'));
-const V = JSON.parse(readFileSync(join(here, 'fixtures', 'scrub-vectors.json'), 'utf8'));
+const RAW = readFileSync(join(here, 'fixtures', 'scrub-vectors.json'));
+const V = JSON.parse(RAW.toString('utf8'));
+// The same sha256 is pinned in the Hermes plugin (tests/test_offline.py): a case added on one side only turns both red.
+const FIXTURE_SHA256 = '1127bf7ae5b274824cc695a2046ed255e86821edcf34e2a09494d02dbceb7182';
 
 let passed = 0;
 let failed = 0;
@@ -19,8 +23,9 @@ const check = (name, cond, detail = '') => {
 };
 
 console.log('scrub vectors (shared with the Hermes plugin)');
-check('scrub: the fixture holds 49 cases, 37 redact and 12 seal',
-  V.cases.length === 49 && V.cases.filter((c) => c.layer === 'redact').length === 37 && V.cases.filter((c) => c.layer === 'seal').length === 12,
+check('scrub: the fixture bytes are the Hermes plugin\'s (sha256)', createHash('sha256').update(RAW).digest('hex') === FIXTURE_SHA256);
+check('scrub: the fixture holds 57 cases, 44 redact and 13 seal',
+  V.cases.length === 57 && V.cases.filter((c) => c.layer === 'redact').length === 44 && V.cases.filter((c) => c.layer === 'seal').length === 13,
   `${V.cases.length}`);
 check('scrub: the short length and the mark are the fixture\'s', SHORT === V.short && MARK === V.mark, `${SHORT} ${MARK}`);
 for (const c of V.cases) {
@@ -39,15 +44,12 @@ for (const [text, expect] of [['GET /v2/k3y"s3cr3tAb', 'GET [redacted]'], ['node
   check(`scrub F1: a decoded quote in the path is redacted whole: ${text}`, got === expect, `${JSON.stringify(text)} -> ${JSON.stringify(got)}, expected ${JSON.stringify(expect)}`);
 }
 
-// MCP-local vectors for the characters skipped when text is compared, with literal expectations
-// (the shared fixture changes in both repositories at once). U+2065 is default-ignorable but neither
-// Cf nor Cc (it is unassigned): red at 824ac44, where a key split by it reached the transcript whole.
-// U+FFF9 is Cf but not default-ignorable.
+// MCP-local vector for a character skipped when text is compared, with a literal expectation:
+// U+FFF9 is Cf but not default-ignorable. U+2065 (default-ignorable but neither Cf nor Cc, red at
+// 824ac44) is in the shared fixture: 'key split by U+2065' and 'seal: url split by U+2065'.
 console.log('characters skipped when text is compared (MCP-local)');
 const KEY_URL = ['https://rpc.example.org/v2/k3yS3cr3tAbCdEf'];
 for (const [name, layer, text, expect] of [
-  ['key split by U+2065 (default-ignorable, unassigned)', 'redact', 'key k3yS3cr⁥3tAbCdEf', 'key [redacted]'],
-  ['url split by U+2065 (default-ignorable, unassigned)', 'seal', 'symbol rpc.example.org/v2/k3yS3cr⁥3tAbCdEf', 'symbol [redacted]'],
   ['key split by U+FFF9 (format, not default-ignorable)', 'redact', 'key k3yS3cr￹3tAbCdEf', 'key [redacted]'],
 ]) {
   const got = layer === 'seal' ? seal(text, KEY_URL) : redact(text, KEY_URL);
