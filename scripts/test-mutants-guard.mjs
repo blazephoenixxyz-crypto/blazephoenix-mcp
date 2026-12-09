@@ -84,6 +84,17 @@ try {
   check('numbers pick exactly those ATQ-periferia mutants',
     two.rc === 0 && two.out && two.out.picked.join() === 'ATQ-periferia-7,ATQ-periferia-12', `rc ${two.rc}: ${JSON.stringify(two.out?.picked)?.slice(0, 120)}`);
 
+  // MGD-13 (the mixed refusal dropped): `scr 7` picks the SCR catalogue only, yet the 7 turns the
+  // clean-baseline and completeness checks off, which `scr` alone runs
+  const mixed = [['scr', '7'], ['7', 'tp'], ['vc', '12', 'shard=1/2']].map((a) => [a.join(' '), run(probe, a)]);
+  check('a catalogue name next to a number is refused before anything is built',
+    mixed.every(([, r]) => r.rc === 2 && r.err.includes('mixed selection')), mixed.map(([a, r]) => `${a}: rc ${r.rc}`).join(', '));
+
+  // MGD-14 (the refusal widened to any second argument): a name with a shard is a CI job
+  const scrShard = run(probe, ['scr', 'shard=1/2']);
+  check('a catalogue name with a shard is still accepted',
+    scrShard.rc === 0 && scrShard.out && scrShard.out.picked.length > 0 && scrShard.out.used.join() === 'scrub', `rc ${scrShard.rc}: ${scrShard.err.trim() || JSON.stringify(scrShard.out?.used)}`);
+
   // MGD-2: a shard past the end of the catalogue picks nothing
   const past = run(probe, [`shard=${all.out.all + 1}/${all.out.all + 1}`]);
   check('a shard that picks no mutant is refused', past.rc === 2 && past.err.includes('no mutant picked'), `rc ${past.rc}: ${past.err.trim()}`);

@@ -12,7 +12,8 @@
 //   node scripts/mutants.mjs la         run the get_token_info look-alike catalogue (LA-*) only
 //   node scripts/mutants.mjs mg         run the runner's own guards (MGD-*) only
 //   node scripts/mutants.mjs shard=K/N  run shard K of N of the selection (CI runs N shards in a matrix)
-// Any other argument, or a run that picks no mutant, exits 2 before anything is built
+// Any other argument, a catalogue name next to a number, or a run that picks no mutant, exits 2
+// before anything is built
 // (scripts/test-mutants-guard.mjs; CI runs every catalogue in its own job).
 //
 // The tests run against dist/, so every mutant is compiled (tsc) before the suite runs and
@@ -342,6 +343,8 @@ const MGD = [
   ['MGD-10', MG, 'shardArgs.length === ' + '1 ?', 'shardArgs.length >= 1 ?', 'a malformed or repeated shard is refused'],
   ['MGD-11', MG, '!picked.includes(m) && ' + '!m.opt?.measure', '!picked.includes(m)', 'a shard credits the checks of the other shards'],
   ['MGD-12', MG, 'new Set(selected' + '.map((m) => (named', 'new Set(picked.map((m) => (named', 'a shard measures completeness on every suite of the selection'],
+  ['MGD-13', MG, 'if (named.length && ' + 'only.length) {', 'if (false) {', 'a catalogue name next to a number is refused'],
+  ['MGD-14', MG, 'if (named.length && ' + 'only.length) {', 'if (named.length && args.length > 1) {', 'a catalogue name with a shard is still accepted'],
 ];
 
 const SUITES = {
@@ -382,6 +385,9 @@ const named = rest.filter((a) => Object.hasOwn(NAMED, a));
 const only = rest.filter((a) => !Object.hasOwn(NAMED, a)).map(Number);
 const unknown = rest.filter((a) => !Object.hasOwn(NAMED, a) && !ALL.some((m) => m.n !== undefined && m.n === Number(a)));
 if (unknown.length) { console.error(`unknown argument: ${unknown.join(' ')} (expected ${Object.keys(NAMED).join(', ')} or an ATQ-periferia number)`); process.exit(2); }
+// A name picks its catalogue and ignores the numbers, while the numbers turn the completeness checks off:
+// `scr 7` would run SCR-* without them. Names or numbers, never both; a shard goes with either.
+if (named.length && only.length) { console.error(`mixed selection: ${rest.join(' ')} (a catalogue name runs alone: give names or ATQ-periferia numbers, not both)`); process.exit(2); }
 const selected = ALL.filter((m) => (named.length ? named.some((k) => NAMED[k](m)) : only.length ? only.includes(m.n) : true));
 const picked = shard ? selected.filter((m, i) => i % shard.n === shard.k - 1) : selected;
 if (!picked.length) { console.error('no mutant picked: a run of 0 mutants proves nothing'); process.exit(2); }
