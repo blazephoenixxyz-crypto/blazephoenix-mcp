@@ -12,8 +12,8 @@
   (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`) are shared byte for byte with
   the Hermes plugin, pinned by the same sha256 in both repositories.
 - Redaction: a Basic credential is also removed in base64url, without its `=` padding, and
-  percent-encoded or JSON-escaped, as in the Hermes plugin. Before, only standard padded base64
-  written as is was removed.
+  with its base64 symbols (`+`, `/`, `=`) percent-encoded or its `/` JSON-escaped, as in the Hermes
+  plugin. Before, only standard padded base64 written as is was removed.
 - `build_swap`, `simulate_swap`: the zero address is refused as `recipient` and as `from`, at the
   input schema, before any quote or RPC call. The Router does not refuse it and `tokenOut` sent there
   is burned; the hosted API already refuses it (`bad_recipient`). Any other address, `0x…01` included,
