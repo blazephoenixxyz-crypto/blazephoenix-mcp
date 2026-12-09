@@ -223,6 +223,9 @@ const SV = JSON.parse(readFileSync('scripts/fixtures/scrub-vectors.json', 'utf8'
 const cases = (layer, keep) => SV.filter((c) => c.layer === layer && keep(c)).map((c) => `scrub ${layer}: ${c.name}`);
 const SECRET = 'secret: the configured RPC key never reaches the agent';
 const MARK = '[redacted]';
+const LE_PCT = ['scrub redact: basic auth letters percent-escaped', 'scrub redact: password letters percent-escaped', 'scrub redact: password letters unicode-escaped and percent-escaped', 'scrub seal: seal: url with a letter percent-escaped'];
+const LE_UNI = ['scrub redact: basic auth letters unicode-escaped', 'scrub redact: password letters unicode-escaped and percent-escaped'];
+const LE_HTML = 'scrub redact: password letters as numeric html entities';
 const SCR = [
   ['SCR-1', S, 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'tokenText(scrubUrls(error), 400)', SECRET, 'properties'],
   ['SCR-2', S, 'SECRETS = rpcSecrets(rpc);', '', [SECRET, 'secret: a successful answer that quotes the configured URL is sealed'], 'properties'],
@@ -231,7 +234,7 @@ const SCR = [
   ['SCR-5', R, 'const k = cps(low) === 1 ? low : c;', 'const k = c;', 'scrub redact: upper case'],
   ['SCR-6', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', '', ['scrub redact: credential of SHORT-1 withholds', 'scrub redact: short password withholds']],
   ['SCR-7', R, 'if (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b])) {', 'if (a >= 0 || (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b]))) {', ['scrub redact: short segment only where it stands alone', 'scrub redact: short segment with a gap inside a word stays']],
-  ['SCR-8', R, 'if (p.at) longs.add(', 'if (p.at && !p.at) longs.add(', 'scrub redact: basic auth header F5'],
+  ['SCR-8', R, 'if (p.at) { // an Authorization: Basic', 'if (p.at && !p.at) { // an Authorization: Basic', ['scrub redact: basic auth header F5', 'scrub redact: basic auth F5']],
   ['SCR-9', R, '(a) => quote(unquote(a)),', '', 'scrub redact: percent-encoded segment F2'],
   ['SCR-10', R, '(a) => [a, unquote(a)].map(html),', '', 'scrub redact: html-escaped query value F4'],
   ['SCR-11', R, '(a) => [unquote(a)],', '', 'scrub F1: a decoded quote in the path is redacted whole'],
@@ -241,21 +244,39 @@ const SCR = [
   ['SCR-15', R, 'i = s.sk.indexOf(f, i + f.length);', 'i = -1;', 'scrub redact: key at start and end'],
   ['SCR-16', R, 'return Object.values(cfg as Record<string, unknown>).flatMap(rpcSecrets);', 'return [];', 'rpcSecrets: every URL'],
   ['SCR-17', R, 'export function redact(text: string, secrets: readonly string[]): string | null {', 'export function redact(text: string, secrets: readonly string[]): string | null {\n  if (text.length >= 0) return text;', cases('redact', (c) => c.expect !== c.text)],
-  ['SCR-18', R, '  for (const p of byKey) text = alone(text, sk(p));\n  return text;', '  for (const p of byKey) text = alone(text, sk(p));\n  return MARK;', cases('redact', (c) => c.expect !== MARK && c.expect !== null)],
-  ['SCR-19', R, 'return keys.length ? cut(text, keys) : text;', 'return text;', cases('seal', (c) => c.expect !== c.text)],
-  ['SCR-20', R, 'return keys.length ? cut(text, keys) : text;', 'return MARK;', cases('seal', (c) => c.expect !== MARK)],
+  ['SCR-18', R, 'return hide(text, PATHS.map((e, n): Keys[number] =>', 'return MARK || hide(text, PATHS.map((e, n): Keys[number] =>', cases('redact', (c) => c.expect !== MARK && c.expect !== null)],
+  ['SCR-19', R, 'return none(keys) ? text : hide(text, keys);', 'return text;', cases('seal', (c) => c.expect !== c.text)],
+  ['SCR-20', R, 'return none(keys) ? text : hide(text, keys);', 'return MARK;', cases('seal', (c) => c.expect !== MARK)],
   ['SCR-21', 'scripts/fixtures/scrub-vectors.json', '"short": 4', '"short": 5', "scrub: the short length and the mark are the fixture's"],
   ['SCR-22', 'scripts/fixtures/scrub-vectors.json', '"name": "fragment",\n   "layer": "redact",', '"name": "fragment",\n   "layer": "seal",', 'scrub: the fixture holds'],
-  ['SCR-23', R, 'keys.length ? (s) => cut(s, keys) : (s) => s;', 'keys.length ? (s) => cut(s, keys) : (s) => `${s} `;', 'stringify: without secrets the seal changes nothing'],
-  ['SCR-24', R, 'keys.length ? (s) => cut(s, keys) :', "keys.length ? (s) => cut(s, [...keys, '/v2/']) :", 'stringify: an answer without the URL comes back unchanged'],
+  ['SCR-23', R, 'none(keys) ? (s) => s : (s) => hide(s, keys);', 'none(keys) ? (s) => `${s} ` : (s) => hide(s, keys);', 'stringify: without secrets the seal changes nothing'],
+  ['SCR-24', R, ': (s) => hide(s, keys);', ": (s) => hide(s, [...keys, [false, ['/v2/'], []]]);", 'stringify: an answer without the URL comes back unchanged'],
   ['SCR-25', R, "if (typeof cfg === 'string') return cfg.trim() ? [cfg] : [];", "if (typeof cfg === 'string') return [];", ['rpcSecrets: one URL', 'rpcSecrets: every URL']],
   ['SCR-26', R, '.flatMap(rpcSecrets);\n  }\n  return [];', ".flatMap(rpcSecrets);\n  }\n  return ['undefined'];", 'rpcSecrets: no configuration, no secret'],
   ['SCR-27', S, 'SEAL = sealer(SECRETS);', '', 'secret: a successful answer that quotes the configured URL is sealed', 'properties'],
   ['SCR-28', R, 'if (creds.some((c) => cps(sk(c)) < SHORT)) return null;', 'if (creds.some((c) => cps(sk(c)) <= SHORT)) return null;', 'scrub redact: credential of SHORT is redacted'],
-  ['SCR-29', R, 'for (const s of segs) if (cps(sk(s)) > 0 && cps(sk(s)) < SHORT) shorts.add(s);', '', 'scrub redact: short segment only where it stands alone'],
+  ['SCR-29', R, 'for (const s of segs) if (cps(sk(s, e)) > 0 && cps(sk(s, e)) < SHORT) shorts[n]!.add(s);', '', 'scrub redact: short segment only where it stands alone'],
   ['SCR-30', R, '/^[A-Za-z0-9]$/.test(c)', '/^[A-Za-z0-9_]$/.test(c)', 'scrub redact: short segment next to an underscore'],
-  ['SCR-31', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}]$/u', ['scrub gap redact: key split by U+2065', 'scrub gap seal: url split by U+2065']],
+  ['SCR-31', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}]$/u', ['scrub redact: key split by U+2065', 'scrub seal: seal: url split by U+2065']],
   ['SCR-32', R, '/^[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}]$/u', '/^[\\s\\p{Cc}\\p{Cs}]$/u', ['scrub redact: key split by zero width space', 'scrub redact: key split by soft hyphen', 'scrub redact: short segment split by zero width space']],
+  // F5 as the Hermes plugin's bp._redact (M210, M211, M212): base64url, unpadded, and every FORMS spelling
+  ['SCR-33', R, "const basics = [b64, b64.replace(/\\+/g, '-').replace(/\\//g, '_')];", 'const basics = [b64];', 'scrub redact: basic auth F5 base64url'],
+  ['SCR-34', R, "longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))], e)", 'longsOf(basics, e)', ['scrub redact: basic auth F5 unpadded', 'scrub redact: basic auth F5 base64url unpadded']],
+  ['SCR-35', R, "for (const k of longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))], e)) longs[n]!.add(k);", "for (const k of [...basics, ...basics.map((b) => b.replace(/=+$/, ''))]) longs[n]!.add(sk(k, e));", ['scrub redact: basic auth F5 percent-encoded', 'scrub redact: basic auth F5 JSON-escaped slash']],
+  ['SCR-36', 'scripts/fixtures/scrub-vectors.json', '"_doc": "Shared redaction vectors:', '"_doc": "Shared redaction vectors;', "scrub: the fixture bytes are the Hermes plugin's (sha256)"],
+  // an escaped ASCII letter or digit (%HH, \uHHHH, &#D;, &#xH;) is read as itself when text is compared (esc), as bp._skel (M259-M265); red on 9922ce4
+  ['SCR-37', R, "if (escapes && (c === '%' || c === '\\\\' || c === '&')) {", 'if (escapes && i < 0) {', [...LE_PCT, ...LE_UNI, LE_HTML]],
+  ['SCR-38', R, "if (s.startsWith('%', i)) {", 'if (false) {', LE_PCT],
+  ['SCR-39', R, "} else if (s.startsWith('\\\\u', i)) {", '} else if (false) {', LE_UNI],
+  ['SCR-40', R, "} else if (s.startsWith('&#', i)) {", '} else if (false) {', LE_HTML],
+  ['SCR-41', R, "const HEX = '0123456789abcdefABCDEF';", "const HEX = '0123456789abcdef';", 'scrub redact: basic auth letters percent-escaped, upper-case hex'],
+  ['SCR-42', R, "const hexa = s[i + 2] === 'x' || s[i + 2] === 'X';", 'const hexa = false;', LE_HTML],
+  ['SCR-43', R, 'to.push(j);', 'to.push(i + c.length);', 'scrub redact: basic auth letters percent-escaped, upper-case hex, last letter escaped'],
+  // what the literal skeleton (gap and case only) finds is cut too, and escapes are read through gap characters (hide, esc), as bp._hide (M267-M270); cases red on ca1e1d9
+  ['SCR-44', R, 'for (const [escapes, longs, shorts] of keys) {', 'for (const [escapes, longs, shorts] of keys.filter(([x]) => x)) {', ['scrub redact: key that starts with hex digits after a percent sign', 'scrub redact: key that starts with hex digits after a percent sign, upper case', 'scrub seal: seal: host that starts with hex digits after a percent sign']],
+  ['SCR-45', R, '} else if (!gap(c)) {', '} else {', ['scrub redact: password letter escape split by an invisible character', 'scrub redact: password letter escapes with invisible characters inside, astral included', 'scrub redact: password letter escape split by a run of invisible characters']],
+  ['SCR-46', R, 'if (x < b) {', 'if (false) {', ['scrub redact: bare key', 'scrub seal: seal: url without scheme']],
+  ['SCR-47', R, 'if (x < b) {', 'if (x <= b) {', 'scrub redact: key written twice in a row'],
 ];
 
 // verify_calldata (src/verify.ts, the tool in src/server.ts, the Hermes-judged fixture): one mutant per rule.

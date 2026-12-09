@@ -2,8 +2,9 @@
 // without its scheme, with its slashes escaped, split by an invisible character, as a host label or
 // on its own. What the server does know is every RPC URL it was configured with: every piece of those
 // is taken out of the text, in every form a node may write it, compared on a skeleton that ignores
-// case and invisible characters. One rule shared with the Hermes plugin (bp.py), pinned by the same
-// vectors: scripts/fixtures/scrub-vectors.json.
+// case and invisible characters, both as written and with an escaped letter or digit read as itself
+// (what either reading finds is taken out). One rule shared with the Hermes plugin (bp.py), pinned by
+// the same vectors: scripts/fixtures/scrub-vectors.json.
 
 /** A piece shorter than this (skeleton length) is never searched inside other text. */
 export const SHORT = 4;
@@ -17,28 +18,102 @@ function gap(c: string): boolean {
   return /^[\s\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]$/u.test(c);
 }
 
-/** s without gap characters, lower-cased where the lower case is one character; for each code unit
- *  of the skeleton, the index in s where its character starts and the index just after it. */
-function skel(s: string): { sk: string; from: number[]; to: number[] } {
+const HEX = '0123456789abcdefABCDEF';
+const DEC = '0123456789';
+const PART = `${HEX}#uxX;`; // every character an escape has after its first
+const ALNUM = /^[A-Za-z0-9]$/;
+
+/** The end of the run of up to most characters of digits in s from p. */
+function run(s: string, p: number, most: number, digits: string): number {
+  let j = p;
+  while (j < s.length && j - p < most && digits.includes(s[j]!)) j++;
+  return j;
+}
+
+/** [c, j] when s.slice(i, j) is %HH, \uHHHH, &#D; or &#xH; (up to 7 decimal or 6 hex digits) for c, an
+ *  ASCII letter or digit; null otherwise. Only letters and digits: a symbol keeps its written forms (FORMS). */
+function esc1(s: string, i: number): [string, number] | null {
+  let p: number;
+  let j: number;
+  let stop: number;
+  let base: number;
+  let ok: boolean;
+  if (s.startsWith('%', i)) {
+    p = i + 1; base = 16;
+    j = stop = run(s, p, 2, HEX);
+    ok = j - p === 2;
+  } else if (s.startsWith('\\u', i)) {
+    p = i + 2; base = 16;
+    j = stop = run(s, p, 4, HEX);
+    ok = j - p === 4;
+  } else if (s.startsWith('&#', i)) {
+    const hexa = s[i + 2] === 'x' || s[i + 2] === 'X';
+    [p, base] = hexa ? [i + 3, 16] : [i + 2, 10];
+    j = run(s, p, hexa ? 6 : 7, hexa ? HEX : DEC);
+    ok = j > p && s.startsWith(';', j);
+    stop = j + 1;
+  } else {
+    return null;
+  }
+  if (ok) {
+    const v = parseInt(s.slice(p, j), base);
+    const c = String.fromCharCode(v);
+    if (v < 128 && ALNUM.test(c)) return [c, stop];
+  }
+  return null;
+}
+
+/** esc1 read through the gap characters after the escape's first character, as the skeleton skips them
+ *  anywhere: [c, j] with s.slice(i, j) the whole escape, the characters inside it included; null otherwise.
+ *  Linear: the read stops at the first character that is neither PART nor gap, so at the next escape. */
+function esc(s: string, i: number): [string, number] | null {
+  let t = s[i]!;
+  const at = [i];
+  let k = i + 1;
+  while (k < s.length && t.length < 10) {
+    const c = String.fromCodePoint(s.codePointAt(k)!);
+    if (c.length === 1 && PART.includes(c)) {
+      t += c;
+      at.push(k);
+    } else if (!gap(c)) {
+      break;
+    }
+    k += c.length;
+  }
+  const e = esc1(t, 0);
+  return e === null ? null : [e[0], at[e[1] - 1]! + 1];
+}
+
+/** s without gap characters, an escaped ASCII letter or digit (esc) read as itself unless escapes is false,
+ *  lower-cased where the lower case is one character; for each code unit of the skeleton, the index in s
+ *  where its character (or escape) starts and the index just after it. escapes false is the literal
+ *  skeleton: gap and case only. */
+function skel(s: string, escapes = true): { sk: string; from: number[]; to: number[] } {
   let sk = '';
   const from: number[] = [];
   const to: number[] = [];
   let i = 0;
-  for (const c of s) {
+  while (i < s.length) {
+    let c = String.fromCodePoint(s.codePointAt(i)!);
+    let j = i + c.length;
+    if (escapes && (c === '%' || c === '\\' || c === '&')) {
+      const e = esc(s, i);
+      if (e !== null) [c, j] = e;
+    }
     if (!gap(c)) {
       const low = c.toLowerCase();
       const k = cps(low) === 1 ? low : c;
       sk += k;
       for (let u = 0; u < k.length; u++) {
         from.push(i);
-        to.push(i + c.length);
+        to.push(j);
       }
     }
-    i += c.length;
+    i = j;
   }
   return { sk, from, to };
 }
-const sk = (s: string) => skel(s).sk;
+const sk = (s: string, escapes = true) => skel(s, escapes).sk;
 
 /** urllib.parse.unquote: every run of %XX decoded as UTF-8 (a bad sequence becomes U+FFFD), a stray % kept. */
 function unquote(s: string): string {
@@ -126,12 +201,12 @@ export function splitUrl(url: string): Parts {
   return { netloc, path, query, frag, user, pw, at: at !== '', host: host.toLowerCase(), bare: url.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//, '') };
 }
 
-function longsOf(pieces: readonly string[]): Set<string> {
+function longsOf(pieces: readonly string[], escapes = true): Set<string> {
   const out = new Set<string>();
   for (const a of pieces) {
     if (!a) continue;
     for (const form of FORMS) for (const f of form(a)) {
-      const k = sk(f);
+      const k = sk(f, escapes);
       if (cps(k) >= SHORT) out.add(k);
     }
   }
@@ -150,61 +225,117 @@ function cmp(a: string, b: string): number {
 }
 const order = (keys: Iterable<string>) => [...keys].sort((a, b) => cps(b) - cps(a) || cmp(a, b));
 
-/** text with every match of a skeleton in longs replaced, from its first to its last character. */
-function cut(text: string, longs: readonly string[]): string {
-  let s = skel(text);
+/** The two paths every text goes through: the literal one (gap and case only) and the escape one. */
+const PATHS = [false, true] as const;
+/** For each path: [escapes, longs, shorts], the skeletons cut wherever they are and where they stand alone. */
+type Keys = [boolean, string[], string[]][];
+type Span = [number, number];
+/** A text being cut: text[k] stands for source.slice(lo[k], hi[k]) (null: the source itself). */
+type Cutting = { text: string; lo: number[] | null; hi: number[] | null };
+
+/** st with every hit [a, b) replaced by MARK; the source span of each hit goes to spans. */
+function put(st: Cutting, hits: Span[], spans: Span[]): void {
+  const { text } = st;
+  const lo = st.lo ?? Array.from({ length: text.length }, (_, k) => k);
+  const hi = st.hi ?? Array.from({ length: text.length }, (_, k) => k + 1);
+  let out = '';
+  const nlo: number[] = [];
+  const nhi: number[] = [];
+  let last = 0;
+  for (const [a, b] of hits) {
+    const src: Span = [lo[a]!, hi[b - 1]!];
+    spans.push(src);
+    out += text.slice(last, a) + MARK;
+    for (let k = last; k < a; k++) { nlo.push(lo[k]!); nhi.push(hi[k]!); }
+    for (let k = 0; k < MARK.length; k++) { nlo.push(src[0]); nhi.push(src[1]); }
+    last = b;
+  }
+  for (let k = last; k < text.length; k++) { nlo.push(lo[k]!); nhi.push(hi[k]!); }
+  st.text = out + text.slice(last);
+  st.lo = nlo;
+  st.hi = nhi;
+}
+
+/** Every match of a skeleton in longs replaced in st (put), from its first to its last character. */
+function cut(st: Cutting, longs: readonly string[], escapes: boolean, spans: Span[]): void {
+  let s = skel(st.text, escapes);
   for (const f of longs) {
-    const hits: [number, number][] = [];
+    const hits: Span[] = [];
     let i = s.sk.indexOf(f);
     while (i >= 0) {
       hits.push([s.from[i]!, s.to[i + f.length - 1]!]);
       i = s.sk.indexOf(f, i + f.length);
     }
     if (hits.length) {
-      let out = '';
-      let last = 0;
-      for (const [a, b] of hits) {
-        out += text.slice(last, a) + MARK;
-        last = b;
-      }
-      text = out + text.slice(last);
-      s = skel(text);
+      put(st, hits, spans);
+      s = skel(st.text, escapes);
     }
   }
-  return text;
 }
 
 const alnum = (c: string | undefined) => c !== undefined && /^[A-Za-z0-9]$/.test(c);
 
-/** text with every match of the skeleton k replaced where it stands alone: no [A-Za-z0-9] just
- *  before its first or just after its last character. */
-function alone(text: string, k: string): string {
-  const s = skel(text);
-  let out = '';
-  let last = 0;
+/** Every match of the skeleton k replaced in st (put) where it stands alone: no [A-Za-z0-9] just before
+ *  its first or just after its last character. */
+function alone(st: Cutting, k: string, escapes: boolean, spans: Span[]): void {
+  const { text } = st;
+  const s = skel(text, escapes);
+  const hits: Span[] = [];
   let i = s.sk.indexOf(k);
   while (i >= 0) {
     const a = s.from[i]!;
     const b = s.to[i + k.length - 1]!;
     if (!alnum(a > 0 ? text[a - 1] : undefined) && !alnum(text[b])) {
-      out += text.slice(last, a) + MARK;
-      last = b;
+      hits.push([a, b]);
       i = s.sk.indexOf(k, i + k.length);
     } else {
       i = s.sk.indexOf(k, i + 1);
     }
   }
+  if (hits.length) put(st, hits, spans);
+}
+
+/** text with what both paths take out replaced by MARK: each path runs cut on its longs and alone on each
+ *  of its shorts, on the whole text, and gives the source spans it cut; spans that overlap are joined (one
+ *  MARK), spans that only touch are not. So reading escapes never loses a literal match. */
+function hide(text: string, keys: Keys): string {
+  const spans: Span[] = [];
+  for (const [escapes, longs, shorts] of keys) {
+    const st: Cutting = { text, lo: null, hi: null };
+    cut(st, longs, escapes, spans);
+    for (const k of shorts) alone(st, k, escapes, spans);
+  }
+  spans.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  let out = '';
+  let last = 0;
+  let a = 0;
+  let b = -1;
+  for (const [x, y] of spans) {
+    if (x < b) {
+      b = Math.max(b, y);
+      continue;
+    }
+    if (b >= 0) {
+      out += text.slice(last, a) + MARK;
+      last = b;
+    }
+    [a, b] = [x, y];
+  }
+  if (b >= 0) {
+    out += text.slice(last, a) + MARK;
+    last = b;
+  }
   return out + text.slice(last);
 }
 
 /** Text with every piece of every URL in secrets taken out, in every written form (FORMS, and base64
- *  of the user info), compared on the skeleton. Pieces: the URL, without scheme, netloc, host, path,
- *  query, each query value, user, password, fragment, each path segment. A path segment under SHORT
- *  is removed only where it stands alone. null when a query value, user, password or fragment is
- *  under SHORT: it cannot be removed safely, so the caller withholds the text. */
+ *  of the user info), compared on the skeleton, with escapes read and as written (hide). Pieces: the URL,
+ *  without scheme, netloc, host, path, query, each query value, user, password, fragment, each path
+ *  segment. A path segment under SHORT is removed only where it stands alone. null when a query value,
+ *  user, password or fragment is under SHORT: it cannot be removed safely, so the caller withholds the text. */
 export function redact(text: string, secrets: readonly string[]): string | null {
-  const longs = new Set<string>();
-  const shorts = new Set<string>();
+  const longs = PATHS.map(() => new Set<string>());
+  const shorts = PATHS.map(() => new Set<string>());
   for (const url of secrets) {
     const p = splitUrl(url);
     let creds: string[] = [];
@@ -220,41 +351,48 @@ export function redact(text: string, secrets: readonly string[]): string | null 
     if (creds.some((c) => cps(sk(c)) < SHORT)) return null;
     let segs = p.path.split('/').filter((s) => s);
     segs = [...segs, ...segs.map(unquote)];
-    for (const k of longsOf([url, p.bare, p.netloc, p.host, p.path, p.query, ...creds, ...segs])) longs.add(k);
-    if (p.at) longs.add(sk(Buffer.from(`${unquote(p.user)}:${unquote(p.pw)}`, 'utf8').toString('base64'))); // F5 Basic
-    for (const s of segs) if (cps(sk(s)) > 0 && cps(sk(s)) < SHORT) shorts.add(s);
+    for (const [n, e] of PATHS.entries()) {
+      for (const k of longsOf([url, p.bare, p.netloc, p.host, p.path, p.query, ...creds, ...segs], e)) longs[n]!.add(k);
+      if (p.at) { // an Authorization: Basic header the node may print back
+        const b64 = Buffer.from(`${unquote(p.user)}:${unquote(p.pw)}`, 'utf8').toString('base64');
+        const basics = [b64, b64.replace(/\+/g, '-').replace(/\//g, '_')];
+        // F5: base64 or base64url, padded or not, each in every FORMS spelling (%-encoded, JSON, HTML)
+        for (const k of longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))], e)) longs[n]!.add(k);
+      }
+      for (const s of segs) if (cps(sk(s, e)) > 0 && cps(sk(s, e)) < SHORT) shorts[n]!.add(s);
+    }
   }
-  text = cut(text, order(longs));
-  const byKey = [...shorts].sort((a, b) => cps(sk(b)) - cps(sk(a)) || cmp(sk(a), sk(b)) || cmp(a, b));
-  for (const p of byKey) text = alone(text, sk(p));
-  return text;
+  return hide(text, PATHS.map((e, n): Keys[number] => [e, order(longs[n]!), [...shorts[n]!]
+    .sort((a, b) => cps(sk(b, e)) - cps(sk(a, e)) || cmp(sk(a, e), sk(b, e)) || cmp(a, b))
+    .map((s) => sk(s, e))]));
 }
 
-/** The skeletons seal() looks for: every configured URL whole, without its scheme, and host with path
- *  (and query), with and without user info. Never a lone piece. */
-export function sealKeys(secrets: readonly string[]): string[] {
-  const longs = new Set<string>();
+/** The skeletons seal() looks for, for each path: every configured URL whole, without its scheme, and host
+ *  with path (and query), with and without user info. Never a lone piece. */
+export function sealKeys(secrets: readonly string[]): Keys {
+  const pieces: string[] = [];
   for (const url of secrets) {
     const p = splitUrl(url);
     if (!p.host) continue;
-    for (const k of longsOf([url, p.bare])) longs.add(k);
+    pieces.push(url, p.bare);
     for (const np of [p.netloc + p.path, rpartition(p.netloc, '@')[2] + p.path]) {
-      for (const k of longsOf([np, ...(p.query ? [`${np}?${p.query}`] : [])])) longs.add(k);
+      pieces.push(np, ...(p.query ? [`${np}?${p.query}`] : []));
     }
   }
-  return order(longs);
+  return PATHS.map((e): Keys[number] => [e, order(longsOf(pieces, e)), []]);
 }
+const none = (keys: Keys) => keys.every(([, longs]) => !longs.length);
 
 /** text with every configured RPC URL taken out (sealKeys); never withholds. */
 export function seal(text: string, secrets: readonly string[]): string {
   const keys = sealKeys(secrets);
-  return keys.length ? cut(text, keys) : text;
+  return none(keys) ? text : hide(text, keys);
 }
 
 /** A sealer with its keys computed once, for every string of every answer. */
 export function sealer(secrets: readonly string[]): (s: string) => string {
   const keys = sealKeys(secrets);
-  return keys.length ? (s) => cut(s, keys) : (s) => s;
+  return none(keys) ? (s) => s : (s) => hide(s, keys);
 }
 
 /** Every URL string in an RPC configuration (rpcFromEnv's answer): a URL, a list, or one per chain. */
