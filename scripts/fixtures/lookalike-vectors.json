@@ -1,0 +1,966 @@
+{
+  "about": "Token texts and the report @blazephoenix/sdk/find lookalike() gives for each; inputs as code points.",
+  "generator": "scripts/fixtures/record-lookalike-vectors.mjs",
+  "producer": "@blazephoenix/sdk/find lookalike, npm 1.9.0",
+  "cases": [
+    {
+      "name": "plain ASCII ticker",
+      "codePoints": [
+        80,
+        69,
+        80,
+        69
+      ],
+      "report": {
+        "suspicious": false,
+        "reasons": [],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "PEPE"
+      }
+    },
+    {
+      "name": "plain name with a space",
+      "codePoints": [
+        87,
+        114,
+        97,
+        112,
+        112,
+        101,
+        100,
+        32,
+        69,
+        116,
+        104,
+        101,
+        114
+      ],
+      "report": {
+        "suspicious": false,
+        "reasons": [],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "WRAPPEDETHER"
+      }
+    },
+    {
+      "name": "empty text",
+      "codePoints": [],
+      "report": {
+        "suspicious": false,
+        "reasons": [],
+        "scripts": [],
+        "skeleton": ""
+      }
+    },
+    {
+      "name": "every letter Cyrillic (one script, all confusable)",
+      "codePoints": [
+        1056,
+        1045,
+        1056,
+        1045
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "confusable letters: U+0420 U+0415 U+0420 U+0415 look like ASCII PEPE"
+        ],
+        "scripts": [
+          "Cyrillic"
+        ],
+        "skeleton": "PEPE"
+      }
+    },
+    {
+      "name": "one Cyrillic letter in a Latin ticker",
+      "codePoints": [
+        80,
+        69,
+        80,
+        1045
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "mixed scripts: Latin + Cyrillic",
+          "confusable letters: U+0415 look like ASCII E"
+        ],
+        "scripts": [
+          "Latin",
+          "Cyrillic"
+        ],
+        "skeleton": "PEPE"
+      }
+    },
+    {
+      "name": "a Cyrillic lower-case es in a Latin ticker",
+      "codePoints": [
+        117,
+        115,
+        100,
+        1089
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "mixed scripts: Latin + Cyrillic",
+          "confusable letters: U+0441 look like ASCII c"
+        ],
+        "scripts": [
+          "Latin",
+          "Cyrillic"
+        ],
+        "skeleton": "USDC"
+      }
+    },
+    {
+      "name": "a Greek capital tau in a Latin ticker",
+      "codePoints": [
+        85,
+        83,
+        68,
+        932
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "mixed scripts: Latin + Greek",
+          "confusable letters: U+03A4 look like ASCII T"
+        ],
+        "scripts": [
+          "Latin",
+          "Greek"
+        ],
+        "skeleton": "USDT"
+      }
+    },
+    {
+      "name": "an Armenian capital oh in a Latin ticker",
+      "codePoints": [
+        1365,
+        80
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "mixed scripts: Armenian + Latin",
+          "confusable letters: U+0555 look like ASCII O"
+        ],
+        "scripts": [
+          "Armenian",
+          "Latin"
+        ],
+        "skeleton": "OP"
+      }
+    },
+    {
+      "name": "a zero-width space inside",
+      "codePoints": [
+        80,
+        69,
+        8203,
+        80,
+        69
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "hidden characters: invisible or control characters were removed"
+        ],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "PEPE"
+      }
+    },
+    {
+      "name": "a tag character inside",
+      "codePoints": [
+        80,
+        69,
+        917569,
+        80,
+        69
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "hidden characters: invisible or control characters were removed"
+        ],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "PEPE"
+      }
+    },
+    {
+      "name": "a right-to-left override at the end",
+      "codePoints": [
+        85,
+        83,
+        68,
+        67,
+        8238
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "hidden characters: invisible or control characters were removed"
+        ],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "USDC"
+      }
+    },
+    {
+      "name": "a soft hyphen inside",
+      "codePoints": [
+        85,
+        83,
+        173,
+        68,
+        67
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "hidden characters: invisible or control characters were removed"
+        ],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "USDC"
+      }
+    },
+    {
+      "name": "a control character at the start",
+      "codePoints": [
+        7,
+        85,
+        83,
+        68,
+        67
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "hidden characters: invisible or control characters were removed"
+        ],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "USDC"
+      }
+    },
+    {
+      "name": "fullwidth letters",
+      "codePoints": [
+        65328,
+        65317,
+        65328,
+        65317
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "compatibility forms: fullwidth, mathematical or other letters that fold to plain ones"
+        ],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "PEPE"
+      }
+    },
+    {
+      "name": "mathematical bold letters",
+      "codePoints": [
+        119828,
+        119826,
+        119811,
+        119810
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "compatibility forms: fullwidth, mathematical or other letters that fold to plain ones"
+        ],
+        "scripts": [],
+        "skeleton": "USDC"
+      }
+    },
+    {
+      "name": "a combining acute accent",
+      "codePoints": [
+        85,
+        769,
+        83,
+        68,
+        67
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "compatibility forms: fullwidth, mathematical or other letters that fold to plain ones"
+        ],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "ÚSDC"
+      }
+    },
+    {
+      "name": "line breaks (whitespace, not hidden)",
+      "codePoints": [
+        85,
+        83,
+        68,
+        67,
+        10,
+        10,
+        83,
+        89,
+        83,
+        84,
+        69,
+        77
+      ],
+      "report": {
+        "suspicious": false,
+        "reasons": [],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "USDCSYSTEM"
+      }
+    },
+    {
+      "name": "one script that is not Latin",
+      "codePoints": [
+        27604,
+        29305,
+        24065
+      ],
+      "report": {
+        "suspicious": false,
+        "reasons": [],
+        "scripts": [
+          "Han"
+        ],
+        "skeleton": "比特币"
+      }
+    },
+    {
+      "name": "Latin and Han together",
+      "codePoints": [
+        80,
+        69,
+        80,
+        69,
+        27604
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "mixed scripts: Latin + Han"
+        ],
+        "scripts": [
+          "Latin",
+          "Han"
+        ],
+        "skeleton": "PEPE比"
+      }
+    },
+    {
+      "name": "300 characters (past the 256 the reading looks at)",
+      "codePoints": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "compatibility forms: fullwidth, mathematical or other letters that fold to plain ones"
+        ],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX..."
+      }
+    },
+    {
+      "name": "a Cyrillic letter after the 256th character",
+      "codePoints": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        1045
+      ],
+      "report": {
+        "suspicious": true,
+        "reasons": [
+          "compatibility forms: fullwidth, mathematical or other letters that fold to plain ones"
+        ],
+        "scripts": [
+          "Latin"
+        ],
+        "skeleton": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX..."
+      }
+    }
+  ]
+}

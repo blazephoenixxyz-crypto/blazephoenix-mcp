@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+- Every answer is redacted by the configured RPC URLs themselves, not only by a URL pattern. An
+  error text loses every piece of a configured URL (whole, without its scheme, host, path, query
+  values, user, password, fragment, path segments) in any form a node writes it: percent-encoded
+  or decoded, JSON- or HTML-escaped, slashes escaped, upper case, split by an invisible character,
+  as a Basic credential. When a credential is too short to remove safely, the node's text is
+  withheld. Every string of every answer is also sealed against the configured URLs. The rule and
+  its 49 vectors (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`) are shared with
+  the Hermes plugin.
+- `build_swap`, `simulate_swap`: the zero address is refused as `recipient` and as `from`, at the
+  input schema, before any quote or RPC call. The Router does not refuse it and `tokenOut` sent there
+  is burned; the hosted API already refuses it (`bad_recipient`). Any other address, `0x…01` included,
+  is unchanged.
+- `third_party_signals`: a StockGuard NAV of zero or below reads `no_nav` (with the symbol), as in
+  the SDK, instead of `ok` with a premium computed against it. The smallest positive NAV is unchanged.
+- `third_party_signals`: an answer from either provider is read up to 2,000,000 characters, the same
+  cap as the SDK's. A streamed body is read in chunks and dropped once past the cap, before it is all
+  buffered; past it the signal is `unavailable`. The deadline also cancels a body still being read.
+- `verify_calldata`: a new read-only tool that checks unsigned `swapExactIn` calldata that did not
+  come from `build_swap` (a hosted `decode_quote`, another tool, a wallet prompt) before you sign
+  it, with no RPC call. It is refused with `calldata_mismatch`, naming every field that disagrees,
+  unless `to` is the Router of the chain and version from the SDK registry (never the transaction's
+  own `to`), the value is 0, the bytes are the canonical `swapExactIn` encoding (the exact Base
+  Builder Code suffix removed once; trailing bytes and dirty words are refused), `amountIn` and
+  `recipient` are the ones asked, the recipient is not the zero address, the encoded minimum is at
+  least `minOut` and at least 1, the deadline is within the next 3600 s (and equal to `deadline`
+  when supplied) and the route runs from `tokenIn` to `tokenOut`. Held case by case to the Hermes
+  plugin's verifier: `scripts/fixtures/verify-vectors.json`.
+- `get_token_info` answers `lookalike` next to the symbol and the name: `suspicious`, and for each
+  of the two the reasons (hidden characters, mixed scripts, letters that copy ASCII ones,
+  compatibility forms), the scripts and the ASCII skeleton. It is the SDK's own reading
+  (`@blazephoenix/sdk/find` `lookalike`, the one `find_token` shows), made on the text the
+  contract answered, before it is cleaned for display. Held to
+  `scripts/fixtures/lookalike-vectors.json`, recorded from that SDK function.
+
 ## 1.5.0
 
 - `third_party_signals`: optional extra checks on a token address by two independent teams, read

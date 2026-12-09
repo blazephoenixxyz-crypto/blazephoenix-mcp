@@ -41,11 +41,14 @@ export function tokenText(s: unknown, max = 64): string {
 /** The text every tool answers with: JSON that survives bigint, in which every string, under any
  *  key and at any depth, is `visibleText` (the data decides, not the name of the key). A token's
  *  `symbol`, `name` and a `reason` are text its own contract chose: also one line and capped.
- *  Keys are left as written: renaming one could make two keys collide. */
-export const stringify = (v: unknown) =>
-  JSON.stringify(v, (k, x) => {
-    if (typeof x === 'bigint') return x.toString();
-    if (typeof x !== 'string') return x;
+ *  `seal` (src/redact.ts `sealer`, built from the configured RPC URLs) runs on every string first,
+ *  before any cap could cut a URL in half. Keys are left as written: renaming one could make two
+ *  keys collide. */
+export const stringify = (v: unknown, seal: (s: string) => string = (s) => s) =>
+  JSON.stringify(v, (k, y) => {
+    if (typeof y === 'bigint') return y.toString();
+    if (typeof y !== 'string') return y;
+    const x = seal(y);
     if (k === 'symbol' || k === 'name') return tokenText(x);
     if (k === 'reason') return tokenText(x, 200);
     return visibleText(x);
