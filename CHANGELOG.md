@@ -6,8 +6,7 @@
   error text loses every piece of a configured URL (whole, without its scheme, host, path, query
   values, user, password, fragment, path segments) in these forms: its reserved characters
   percent-encoded or decoded, JSON- or HTML-escaped, slashes escaped, upper case, split by an
-  invisible character, and as a Basic credential in the spellings listed below. Letters written
-  as escapes (`%64`, `d`) are not matched. When a
+  invisible character, and as a Basic credential in the spellings listed below. When a
   credential is too short to remove safely, the node's text is withheld. Every string of every
   answer is also sealed against the configured URLs. The rule and its 57 vectors
   (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`) are shared byte for byte with
