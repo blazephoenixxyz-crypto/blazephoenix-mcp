@@ -10,8 +10,10 @@
   character; with any of its letters or digits written as `%XX`, `\uXXXX`, `&#NN;` or `&#xHH;`
   (hex digits in either case); and as a Basic credential, `user:password` in base64 or base64url,
   padded or not, in each of the same forms. When a credential is too short to remove safely, the
-  node's text is withheld. Every string of every answer is also sealed against the configured URLs.
-  The rule and its 65 vectors (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`)
+  node's text is withheld. Text redacted before stays redacted: each text is matched both as written
+  and with its escapes read, and what either finds is taken out; an escape is read through invisible
+  characters inside it as well. Every string of every answer is also sealed against the configured
+  URLs. The rule and its 74 vectors (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`)
   are shared byte for byte with the Hermes plugin, pinned by the same sha256 in both repositories.
 - `build_swap`, `simulate_swap`: the zero address is refused as `recipient` and as `from`, at the
   input schema, before any quote or RPC call. The Router does not refuse it and `tokenOut` sent there

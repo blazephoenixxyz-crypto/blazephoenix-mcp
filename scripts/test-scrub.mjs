@@ -13,7 +13,7 @@ const { stringify } = await import(join(here, '..', 'dist', 'text.js'));
 const RAW = readFileSync(join(here, 'fixtures', 'scrub-vectors.json'));
 const V = JSON.parse(RAW.toString('utf8'));
 // The same sha256 is pinned in the Hermes plugin (tests/test_offline.py): a case added on one side only turns both red.
-const FIXTURE_SHA256 = '9061aeceabf178edaa94c833cd00921f4c19cea532f9a3cc2621f7b37da636a4';
+const FIXTURE_SHA256 = '7866d98c215dc54930d12881aa28a29384f935d56cc70892ff9ff00a7f410390';
 
 let passed = 0;
 let failed = 0;
@@ -24,8 +24,8 @@ const check = (name, cond, detail = '') => {
 
 console.log('scrub vectors (shared with the Hermes plugin)');
 check('scrub: the fixture bytes are the Hermes plugin\'s (sha256)', createHash('sha256').update(RAW).digest('hex') === FIXTURE_SHA256);
-check('scrub: the fixture holds 65 cases, 51 redact and 14 seal',
-  V.cases.length === 65 && V.cases.filter((c) => c.layer === 'redact').length === 51 && V.cases.filter((c) => c.layer === 'seal').length === 14,
+check('scrub: the fixture holds 74 cases, 59 redact and 15 seal',
+  V.cases.length === 74 && V.cases.filter((c) => c.layer === 'redact').length === 59 && V.cases.filter((c) => c.layer === 'seal').length === 15,
   `${V.cases.length}`);
 check('scrub: the short length and the mark are the fixture\'s', SHORT === V.short && MARK === V.mark, `${SHORT} ${MARK}`);
 for (const c of V.cases) {

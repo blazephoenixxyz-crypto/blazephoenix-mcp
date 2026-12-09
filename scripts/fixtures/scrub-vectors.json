@@ -586,6 +586,87 @@
    ],
    "text": "symbol rpc.example.org/v2/k3yS3cr3t%41bCdEf",
    "expect": "symbol [redacted]"
+  },
+  {
+   "name": "key that starts with hex digits after a percent sign",
+   "layer": "redact",
+   "secrets": [
+    "https://rpc.example.org/v2/61abcdef9999"
+   ],
+   "text": "key %61abcdef9999",
+   "expect": "key %[redacted]"
+  },
+  {
+   "name": "key that starts with hex digits after a percent sign, upper case",
+   "layer": "redact",
+   "secrets": [
+    "https://rpc.example.org/v2/41SECRET1234"
+   ],
+   "text": "invalid key %41SECRET1234",
+   "expect": "invalid key %[redacted]"
+  },
+  {
+   "name": "percent-escaped password split by an invisible character",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:p%6155word@rpc.example.org/"
+   ],
+   "text": "auth p%6\u200b155word failed",
+   "expect": "auth [redacted] failed"
+  },
+  {
+   "name": "password letter escape split by an invisible character",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "auth p%6\u200b155word failed",
+   "expect": "auth [redacted] failed"
+  },
+  {
+   "name": "password letter escapes with invisible characters inside, astral included",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "auth p%\udb40\udc20\u00ad61%3\u200b5\u200b5wor&\u200b#x\u200b64\u2060; failed",
+   "expect": "auth [redacted] failed"
+  },
+  {
+   "name": "password letter escape split by a run of invisible characters",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "auth p%\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b6155word failed",
+   "expect": "auth [redacted] failed"
+  },
+  {
+   "name": "path segment short once its escape is read",
+   "layer": "redact",
+   "secrets": [
+    "https://rpc.example.org/v2/%61bc"
+   ],
+   "text": "route zz%61bczz failed",
+   "expect": "route zz[redacted]zz failed"
+  },
+  {
+   "name": "seal: host that starts with hex digits after a percent sign",
+   "layer": "seal",
+   "secrets": [
+    "https://4abc.example.org/v2/key123"
+   ],
+   "text": "see %4abc.example.org/v2/key123 now",
+   "expect": "see %[redacted] now"
+  },
+  {
+   "name": "key written twice in a row",
+   "layer": "redact",
+   "secrets": [
+    "https://rpc.example.org/v2/k3yS3cr3tAbCdEf"
+   ],
+   "text": "bad key k3yS3cr3tAbCdEfk3yS3cr3tAbCdEf here",
+   "expect": "bad key [redacted][redacted] here"
   }
  ]
 }
