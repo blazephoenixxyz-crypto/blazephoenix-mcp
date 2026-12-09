@@ -22,7 +22,7 @@ import { BlazePhoenix, rpcFromEnv, resolveChain } from '@blazephoenix/sdk';
 import { scrubUrls, stringify, THIRD_PARTY_TOOL_DESCRIPTION, tokenText } from './text.js';
 import { redact, rpcSecrets, sealer } from './redact.js';
 import { thirdPartySignals } from './thirdParty.js';
-import { failedTransport, transportOver, xrayToken } from './xray.js';
+import { actorsFrom, failedTransport, transportOver, xrayToken } from './xray.js';
 import { findTokenTool, onchainDiscovery, resolveSources, SOURCES } from './find.js';
 import { verifyCalldata } from './verify.js';
 import type { Transport } from '@blazephoenix/sdk/xray';
@@ -388,7 +388,7 @@ async function main() {
         if ((e as { code?: unknown }).code !== 'rpc_error') throw e;
         transport = failedTransport((e as Error).cause);
       }
-      return xrayToken(transport, { chainId, token: a.token, amountIn: BigInt(a.amountIn), maxTaxBps: a.maxTaxBps });
+      return xrayToken(transport, { chainId, token: a.token, amountIn: BigInt(a.amountIn), maxTaxBps: a.maxTaxBps }, actorsFrom(process.env));
     }),
   );
 
