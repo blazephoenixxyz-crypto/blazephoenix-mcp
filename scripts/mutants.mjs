@@ -274,7 +274,7 @@ const VC = [
   ['VC-7', V, 'if (tagged) data = data.slice(', 'if (tagged) while (data.endsWith(BASE_BUILDER_SUFFIX.slice(2))) data = data.slice(', VV('Base Builder Code suffix, twice')],
   ['VC-8', V, 'if (encodeSwapExactIn(d.route', 'if (false && encodeSwapExactIn(d.route', VV('one trailing byte', 'one trailing zero word', 'a dirty recipient word')],
   ['VC-9', V, 'if (data.slice(0, 10) !== SWAP_EXACT_IN) throw', 'if (false) throw', VV('another selector')],
-  ['VC-10', V, 'throw refuse(`calldata does not decode as swapExactIn: ${', 'throw e; (`calldata does not decode as swapExactIn: ${', VV('truncated by one byte')],
+  ['VC-10', V, 'throw early(`calldata does not decode as swapExactIn: ${', 'throw e; (`calldata does not decode as swapExactIn: ${', VV('truncated by one byte')],
   ['VC-11', V, 'if (d.amountIn !== want.amountIn) bad.push', 'if (false) bad.push', VV('amountIn one above', 'amountIn one below', 'amountIn and recipient both wrong')],
   ['VC-12', V, 'd.amountIn !== want.amountIn', 'd.amountIn > want.amountIn', VV('amountIn one below')],
   ['VC-13', V, 'if (d.recipient.toLowerCase() !== want.recipient.toLowerCase()) bad.push', 'if (false) bad.push', VV('recipient another address', 'amountIn and recipient both wrong')],
@@ -300,6 +300,8 @@ const VC = [
   ['VC-32', S, "z.string().regex(/^(?:0x[0-9a-fA-F]+|\\d+)$/, 'expected a decimal or 0x hex integer')", 'z.string()', ['verify stdio: the schema names a malformed value']],
   ['VC-33', 'scripts/fixtures/verify-vectors.json', '"baseBuilderSuffix": "0x6263', '"baseBuilderSuffix": "0x6363',
     ['verify fixture sha256', 'verify: the Base Builder Code suffix is the same bytes in the SDK and in Hermes']],
+  ['VC-34', V, 'const early = (why: string) => (bad.length ?', 'const early = (why: string) => (false ?',
+    ['verify early refusal: another selector', 'verify early refusal: truncated by one byte', 'verify early refusal: one trailing byte', 'verify stdio: a refusal by selector also names']],
 ];
 
 // get_token_info look-alike (uid 8031): the reading is the SDK's, so the mutants are on the wiring

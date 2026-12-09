@@ -32,21 +32,23 @@ export function verifyCalldata(chainId: number, router: string, tx: UnsignedTx, 
   const bad: string[] = [];
   if (tx.to.toLowerCase() !== router.toLowerCase()) bad.push(`to ${tx.to} is not the Router ${router}`);
   if (BigInt(tx.value ?? '0') !== 0n) bad.push('value must be 0 for swapExactIn');
+  // A refusal before the fields are read (selector, decoding) still names the mismatches already found.
+  const early = (why: string) => (bad.length ? refuse(`${why}; ${bad.join('; ')}`, [why, ...bad]) : refuse(why));
   let data = tx.data.toLowerCase();
   // The exact Base Builder Code bytes, at the end, removed once; what is left must decode strictly.
   const tagged = chainId === 8453 && data.length > BASE_BUILDER_SUFFIX.length && data.endsWith(BASE_BUILDER_SUFFIX.slice(2));
   if (tagged) data = data.slice(0, data.length - (BASE_BUILDER_SUFFIX.length - 2));
-  if (data.slice(0, 10) !== SWAP_EXACT_IN) throw refuse(`not swapExactIn calldata (selector ${data.slice(0, 10)})`);
+  if (data.slice(0, 10) !== SWAP_EXACT_IN) throw early(`not swapExactIn calldata (selector ${data.slice(0, 10)})`);
   let d: ReturnType<typeof decodeSwapExactIn>;
   try {
     d = decodeSwapExactIn(data as Hex);
   } catch (e) {
-    throw refuse(`calldata does not decode as swapExactIn: ${(e as Error).message.split('\n')[0]}`);
+    throw early(`calldata does not decode as swapExactIn: ${(e as Error).message.split('\n')[0]}`);
   }
   // A decoder reads what it needs and ignores the rest (trailing bytes, the high bits of an
   // address word): only bytes equal to the canonical encoding of what was read are accepted.
   if (encodeSwapExactIn(d.route, d.amountIn, d.userMinOut, d.recipient, d.deadline).toLowerCase() !== data) {
-    throw refuse('calldata does not decode as swapExactIn: non-canonical ABI encoding');
+    throw early('calldata does not decode as swapExactIn: non-canonical ABI encoding');
   }
   const floor = want.minOut > 1n ? want.minOut : 1n;
   if (d.amountIn !== want.amountIn) bad.push(`amountIn ${d.amountIn} != ${want.amountIn}`);

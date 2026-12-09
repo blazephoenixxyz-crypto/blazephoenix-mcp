@@ -66,6 +66,26 @@ for (const c of fx.cases) {
     `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 }
 
+// MCP-local: a refusal before the fields are read (selector, decode, canonical encoding) still names
+// the mismatches already found, in the message too (the tool answers with the message). Red at
+// 824ac44: only the selector or the decode error was named. The fixture's vectors keep their shape
+// (no early refusal there has a wrong to or value). VC-34 turns these red.
+for (const [name, rule] of [['another selector', 'selector'], ['truncated by one byte', 'decode'], ['one trailing byte', 'decode']]) {
+  const c = fx.cases.find((x) => x.name === name);
+  const w = c?.want;
+  let msg = '';
+  const got = !mod || !c ? { fields: [] } : verdictOf(() => {
+    try {
+      mod.verifyCalldata(c.chainId, fx.routers[String(c.chainId)], { ...c.tx, to: '0x00000000000000000000000000000000000000aa', value: '1' }, {
+        tokenIn: w.tokenIn, tokenOut: w.tokenOut, amountIn: BigInt(w.amountIn), recipient: w.recipient, minOut: BigInt(w.minOut),
+      }, BigInt(fx.now));
+    } catch (e) { msg = String(e?.message); throw e; }
+  });
+  check(`verify early refusal: ${name} also names to and value`,
+    got.code === 'calldata_mismatch' && got.fields.join('|') === `${rule}|to|value` && /\bto 0x0+aa is not the Router/.test(msg) && msg.includes('value must be 0'),
+    `${JSON.stringify(got)} ${msg}`);
+}
+
 // Over stdio: the tool is there, reads its Router from the SDK registry for the chain and version
 // (never from the transaction), reads the clock, and needs no RPC (the node below does not exist).
 // The registry would fetch its remote document once (SDK Registry.ready, mode 'auto'): the server
@@ -100,6 +120,9 @@ try {
   const other = '0x00000000000000000000000000000000000000aa';
   const lied = await call(args({ to: other }));
   check('verify stdio: the Router comes from the registry, not from the transaction', lied.isError && lied.body?.code === 'calldata_mismatch' && /\bto 0x0+aa is not the Router/i.test(lied.text), lied.text);
+  const both = await call(args({ to: other, data: '0xdeadbeef' }));
+  check('verify stdio: a refusal by selector also names the fields already found wrong',
+    both.isError && both.body?.code === 'calldata_mismatch' && both.text.includes('not swapExactIn calldata') && /\bto 0x0+aa is not the Router/i.test(both.text), both.text);
   const v2 = await call(args({ version: '2' }));
   check('verify stdio: the version selects the deployment (2 is not live)', v2.isError && v2.body?.code === 'not_deployed', v2.text);
   const expired = await call(args({ data: at(now - 10) }));
