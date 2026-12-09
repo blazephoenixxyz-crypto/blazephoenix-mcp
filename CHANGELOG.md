@@ -4,9 +4,10 @@
 
 - Every answer is redacted by the configured RPC URLs themselves, not only by a URL pattern. An
   error text loses every piece of a configured URL (whole, without its scheme, host, path, query
-  values, user, password, fragment, path segments) in any form a node writes it: percent-encoded
-  or decoded, JSON- or HTML-escaped, slashes escaped, upper case, split by an invisible character,
-  as a Basic credential (base64 or base64url, padded or not, in each of those forms). When a
+  values, user, password, fragment, path segments) in these forms: its reserved characters
+  percent-encoded or decoded, JSON- or HTML-escaped, slashes escaped, upper case, split by an
+  invisible character, and as a Basic credential in the spellings listed below. Letters written
+  as escapes (`%64`, `d`) are not matched. When a
   credential is too short to remove safely, the node's text is withheld. Every string of every
   answer is also sealed against the configured URLs. The rule and its 57 vectors
   (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`) are shared byte for byte with
