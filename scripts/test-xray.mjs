@@ -13,7 +13,8 @@
 // in the SDK (src/xray/tiers.ts) at the version the fixture was recorded with.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { createPublicClient, http, HttpRequestError, MethodNotFoundRpcError, RpcRequestError } from 'viem';
+import { xrayStart } from '@blazephoenix/sdk/xray';
+import { createPublicClient, getAddress, http, HttpRequestError, keccak256, MethodNotFoundRpcError, RpcRequestError, toHex } from 'viem';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -44,10 +45,15 @@ const replay = (name) => {
   return st;
 };
 const input = { ...fx.input, amountIn: BigInt(fx.input.amountIn) };
+// The transcripts were recorded with the SDK's default actors, derived from the input. Part A passes no
+// actors (`() => ({})`), so the SDK derives them; part B fixes them through the test-only variable, which
+// the server honours only under NODE_ENV=test (scripts/test-properties.mjs: xray actors).
+const recordedActor = (who) => getAddress(`0x${keccak256(toHex(`blazephoenix-xray:${who}:${xrayStart(input).state.inputHash}`)).slice(-40)}`);
+const RECORDED_ACTORS = `${recordedActor('X')},${recordedActor('Y')}`;
 const NOT_SAID = /safe|clear|honeypot-free/i;
 const run = async (name) => {
   const rp = replay(name);
-  const out = await xrayToken(async (batch) => batch.map((q) => rp.lookup(q) ?? (rp.misses++, { transportError: 'not in the transcript' })), input);
+  const out = await xrayToken(async (batch) => batch.map((q) => rp.lookup(q) ?? (rp.misses++, { transportError: 'not in the transcript' })), input, () => ({}));
   return { out, misses: rp.misses };
 };
 const why = (out) => (out.notMeasured ?? []).map((n) => n.why);
@@ -236,7 +242,7 @@ const node = createServer((req, res) => {
 });
 await new Promise((r) => node.listen(0, '127.0.0.1', r));
 const live = new Client({ name: 'bp-mcp-xray-node', version: '0.0.0' });
-await live.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { PATH: process.env.PATH ?? '', BLAZEPHOENIX_RPC_BASE: `http://127.0.0.1:${node.address().port}` } }));
+await live.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { PATH: process.env.PATH ?? '', BLAZEPHOENIX_RPC_BASE: `http://127.0.0.1:${node.address().port}`, NODE_ENV: 'test', BLAZEPHOENIX_XRAY_TEST_ACTORS: RECORDED_ACTORS } }));
 const e2e = async (name) => {
   scenario = name === '429' ? '429' : replay(name);
   misses = 0;

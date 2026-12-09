@@ -150,6 +150,11 @@ const M = [
   [S, "  recipient: party.describe('who receives tokenOut'),", "  recipient: address.describe('who receives tokenOut'),", [ZR, ZS]],
   [S, "  from: party.optional().describe(", "  from: address.optional().describe(", ZF],
   [S, "from: party.describe('the account the simulation runs from')", "from: address.describe('the account the simulation runs from')", ZS],
+  // xray_token: who runs the X-Ray (scripts/test-properties.mjs, xray actors).
+  // 70: the actors are not passed, so the SDK derives them from the input again.
+  ['src/xray.ts', 'maxTaxBps: a.maxTaxBps, ...actors() });', 'maxTaxBps: a.maxTaxBps });', 'xray actors: every call of the same input draws fresh X and Y'],
+  // 71: the fixed actors are honoured without NODE_ENV=test.
+  ['src/xray.ts', "if (env.NODE_ENV === 'test' && fixed.length === 2", 'if (fixed.length === 2', 'xray actors: BLAZEPHOENIX_XRAY_TEST_ACTORS is ignored without NODE_ENV=test'],
 ];
 
 

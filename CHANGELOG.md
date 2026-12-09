@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `xray_token`: every call runs the X-Ray from two fresh random addresses drawn for that call (X buys,
+  sells and transfers; Y receives the transfer), passed to the SDK X-Ray as X and Y, so the sender is
+  not a function of the input. A fixed pair (`BLAZEPHOENIX_XRAY_TEST_ACTORS=<X>,<Y>`, used by the
+  replayed node transcripts of `scripts/test-xray.mjs`) is honoured only under `NODE_ENV=test`;
+  without it the variable is ignored. Pinned by three checks in `scripts/test-properties.mjs` and
+  mutants ATQ-periferia-70 and -71.
 - Every answer is redacted by the configured RPC URLs themselves, not only by a URL pattern. An
   error text loses every piece of a configured URL (whole, without its scheme, host, path, query
   values, user, password, fragment, path segments) in each of these forms: as configured; with its

@@ -10,8 +10,12 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
-import { encodeAbiParameters, encodeFunctionResult, decodeFunctionData } from 'viem';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { encodeAbiParameters, encodeFunctionResult, decodeFunctionData, getAddress, keccak256, toHex } from 'viem';
 import { QUOTER_ABI } from '@blazephoenix/sdk';
+import { xrayStart } from '@blazephoenix/sdk/xray';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const server = join(here, '..', 'dist', 'server.js');
@@ -641,6 +645,118 @@ const wrong = await startNode('0x1');
     r.isError && r.body?.code === 'rpc_chain_mismatch' && !r.text.includes('"netOut"') && !r.text.includes(KEY), r.text.slice(0, 240));
 }
 await wrong.close();
+
+console.log('xray_token: who runs the X-Ray');
+// Red at 8f16e11: xray_token ran the SDK X-Ray without X or Y, so every run of the same input bought
+// from the one address the SDK derives from that input.
+// Oracle: the SDK's own derivation of its default actors (blazephoenix-xray:<who>:<inputHash>), cross-checked
+// against the sender the SDK reports when it runs with those actors. The node is the replayed happy300
+// transcript of scripts/test-xray.mjs; the first eth_simulateV1 is the first request that carries the actors
+// (calls[0].from = X, calls[0].to = Y), so each run is required to reach it.
+{
+  const fx = JSON.parse(gunzipSync(readFileSync(join(here, 'fixtures', 'xray-transcripts.json.gz'))));
+  const revive = (x) => x && typeof x === 'object'
+    ? (Array.isArray(x) ? x.map(revive) : ('$code' in x ? fx.codes[x.$code] : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, revive(v)]))))
+    : x;
+  const key = (q) => createHash('sha256').update(JSON.stringify({ method: q.method, params: q.params })).digest('hex');
+  const replay = () => {
+    const m = new Map();
+    for (const [, k, r] of fx.scenarios.happy300.calls) { if (!m.has(k)) m.set(k, []); m.get(k).push(revive(r)); }
+    return (q) => { const l = m.get(key(q)); return l === undefined ? undefined : l.length > 1 ? l.shift() : l[0]; };
+  };
+  const input = { ...fx.input, amountIn: BigInt(fx.input.amountIn) };
+  const h = xrayStart(input).state.inputHash;
+  const derived = (who) => getAddress(`0x${keccak256(toHex(`blazephoenix-xray:${who}:${h}`)).slice(-40)}`);
+  const SDK = { X: derived('X'), Y: derived('Y') };
+  const ENV = 'BLAZEPHOENIX_XRAY_TEST_ACTORS';
+  const FIXED = `${SDK.X},${SDK.Y}`;
+  /** The actors of a run, read from its first eth_simulateV1 (null when the run never got there). */
+  const actorsOf = (reqs) => {
+    const call = reqs.find((q) => q.method === 'eth_simulateV1')?.params?.[0]?.blockStateCalls?.[0]?.calls?.[0];
+    return call ? { X: getAddress(call.from), Y: getAddress(call.to) } : null;
+  };
+  const sdkSeen = (reqs) => reqs.some((q) => { const s = JSON.stringify(q).toLowerCase(); return s.includes(SDK.X.slice(2).toLowerCase()) || s.includes(SDK.Y.slice(2).toLowerCase()); });
+  let mod = {};
+  try { mod = await import(join(here, '..', 'dist', 'xray.js')); } catch (e) { mod = { error: e }; }
+  const pure = async (actors) => {
+    const lookup = replay();
+    const reqs = [];
+    const out = await mod.xrayToken(async (batch) => batch.map((q) => { reqs.push(q); return lookup(q) ?? { transportError: 'not in the transcript' }; }), input, ...(actors ? [actors] : []));
+    return { out, reqs, actors: actorsOf(reqs) };
+  };
+  {
+    let bad;
+    try {
+      const sdk = await pure(() => ({}));
+      const runs = [await pure(), await pure(), await pure()];
+      const xs = runs.map((r) => r.actors);
+      if (!sdk.out.measuredAt?.includes(`from ${SDK.X}`) || sdk.actors?.X !== SDK.X || sdk.actors?.Y !== SDK.Y) bad = `the oracle does not match the SDK run: ${SDK.X} ${sdk.out.measuredAt}`;
+      else if (xs.some((a) => a === null)) bad = 'a run never reached the first eth_simulateV1';
+      else if (runs.some((r) => sdkSeen(r.reqs))) bad = `a run used the actors the SDK derives from the input: ${JSON.stringify(xs)}`;
+      else if (new Set(xs.flatMap((a) => [a.X, a.Y])).size !== 6) bad = `the same input gave the same actor twice: ${JSON.stringify(xs)}`;
+    } catch (e) { bad = `threw ${e?.message ?? e}`; }
+    check('xray actors: every call of the same input draws fresh X and Y, never the ones the SDK derives from the input', bad === undefined, bad);
+  }
+  {
+    const NOT = [undefined, '', 'production', 'development', 'TEST', 'test ', ' test', 'tests'];
+    let bad;
+    try {
+      const on = mod.actorsFrom({ [ENV]: FIXED, NODE_ENV: 'test' })();
+      if (on.X !== SDK.X || on.Y !== SDK.Y) bad = `NODE_ENV=test did not honour ${FIXED}: ${JSON.stringify(on)}`;
+      for (const node of NOT) {
+        if (bad) break;
+        const f = mod.actorsFrom(node === undefined ? { [ENV]: FIXED } : { [ENV]: FIXED, NODE_ENV: node });
+        const [a, b] = [f(), f()];
+        if ([a.X, a.Y, b.X, b.Y].some((x) => typeof x !== 'string' || x.toLowerCase() === SDK.X.toLowerCase() || x.toLowerCase() === SDK.Y.toLowerCase())) bad = `NODE_ENV=${JSON.stringify(node)} honoured ${ENV}: ${JSON.stringify([a, b])}`;
+        else if (new Set([a.X, a.Y, b.X, b.Y]).size !== 4) bad = `NODE_ENV=${JSON.stringify(node)}: the actors repeat: ${JSON.stringify([a, b])}`;
+      }
+    } catch (e) { bad = `threw ${e?.message ?? e}`; }
+    check(`xray actors: ${ENV} is ignored without NODE_ENV=test (module, 8 values of NODE_ENV; honoured under test)`, bad === undefined, bad);
+  }
+  {
+    // Over stdio: a server spawned with the variable and without NODE_ENV runs on fresh actors, the same
+    // server spawned with NODE_ENV=test runs on the fixed ones (so the value itself is well formed).
+    const reqs = [];
+    let lookup = replay();
+    const node = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        const q = JSON.parse(body);
+        const one = (r) => {
+          reqs.push(r);
+          const rep = lookup(r) ?? (r.method === 'eth_chainId' ? { result: '0x2105' } : { error: { code: -32000, message: 'not in the transcript' } });
+          return 'result' in rep ? { jsonrpc: '2.0', id: r.id, result: rep.result } : { jsonrpc: '2.0', id: r.id, error: rep.error ?? { code: -32000, message: 'no answer' } };
+        };
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(Array.isArray(q) ? q.map(one) : one(q)));
+      });
+    });
+    await new Promise((r) => node.listen(0, '127.0.0.1', r));
+    const spawnRun = async (extra) => {
+      reqs.length = 0;
+      lookup = replay();
+      const c = new Client({ name: 'bp-mcp-properties-xray', version: '0.0.0' });
+      await c.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { PATH: process.env.PATH ?? '', BLAZEPHOENIX_RPC_BASE: `http://127.0.0.1:${node.address().port}`, [ENV]: FIXED, ...extra } }));
+      try {
+        await c.callTool({ name: 'xray_token', arguments: { chain: 'base', token: fx.input.token, amountIn: fx.input.amountIn, maxTaxBps: fx.input.maxTaxBps } });
+        return { actors: actorsOf(reqs), sdk: sdkSeen(reqs) };
+      } finally { await c.close(); }
+    };
+    let bad;
+    try {
+      const off = await spawnRun({});
+      const prod = await spawnRun({ NODE_ENV: 'production' });
+      const on = await spawnRun({ NODE_ENV: 'test' });
+      if (on.actors?.X !== SDK.X || on.actors?.Y !== SDK.Y) bad = `NODE_ENV=test did not honour ${FIXED}: ${JSON.stringify(on.actors)}`;
+      else if (off.actors === null || prod.actors === null) bad = 'a run never reached the first eth_simulateV1';
+      else if (off.sdk || prod.sdk) bad = `${ENV} honoured without NODE_ENV=test: ${JSON.stringify([off.actors, prod.actors])}`;
+      else if (new Set([off.actors.X, off.actors.Y, prod.actors.X, prod.actors.Y]).size !== 4) bad = `the actors repeat: ${JSON.stringify([off.actors, prod.actors])}`;
+    } catch (e) { bad = `threw ${e?.message ?? e}`; }
+    node.close();
+    check(`xray actors: ${ENV} is ignored without NODE_ENV=test (over stdio, unset and production; honoured under test)`, bad === undefined, bad);
+  }
+}
 
 console.log(failed === 0 ? `\nproperties: ${passed} passed, 0 failed` : `\nproperties: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

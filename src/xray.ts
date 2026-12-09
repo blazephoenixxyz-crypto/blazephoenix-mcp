@@ -5,7 +5,9 @@
 // (a result, a JSON-RPC error, an HTTP status, or a transport failure), and (2) presents the report:
 // what was measured, under which conditions, and what was not measured and why. It never says a token
 // is fine: MEASURED means nothing failed among what was measured, under the stated conditions.
+import { randomBytes } from 'node:crypto';
 import { runXray, XrayError, type Rpc, type Transport, type XrayReport } from '@blazephoenix/sdk/xray';
+import { getAddress } from 'viem';
 import { scrubUrls, tokenText } from './text.js';
 
 export type ShownVerdict = 'CONDEMN' | 'WARN' | 'NOT_MEASURED' | 'MEASURED';
@@ -134,10 +136,30 @@ function notMeasuredRun(a: XrayArgs, why: string) {
   }) as Record<string, unknown>;
 }
 
-export async function xrayToken(transport: Transport, a: XrayArgs) {
+/** The X-Ray actors: X buys, sells and transfers; Y receives the transfer. */
+export type Actors = () => { X?: string; Y?: string };
+const fresh = () => getAddress(`0x${randomBytes(20).toString('hex')}`);
+/** Fresh random X and Y on every call, so the sender is not a function of the input. */
+export const randomActors: Actors = () => ({ X: fresh(), Y: fresh() });
+
+const FIXED_ACTORS = 'BLAZEPHOENIX_XRAY_TEST_ACTORS';
+/** The actors xray_token runs with: fresh random ones on every call, unless the test-only variable
+ *  BLAZEPHOENIX_XRAY_TEST_ACTORS (`<X>,<Y>`) fixes them for the replayed node transcripts of
+ *  scripts/test-xray.mjs. Guarantee: fixed X-Ray actors are honoured only under NODE_ENV=test; without
+ *  it, or with a malformed value, the variable is ignored. */
+export function actorsFrom(env: Record<string, string | undefined>): Actors {
+  const fixed = (env[FIXED_ACTORS] ?? '').split(',');
+  if (env.NODE_ENV === 'test' && fixed.length === 2 && fixed.every((x) => /^0x[0-9a-fA-F]{40}$/.test(x))) {
+    const [X, Y] = fixed;
+    return () => ({ X, Y });
+  }
+  return randomActors;
+}
+
+export async function xrayToken(transport: Transport, a: XrayArgs, actors: Actors = randomActors) {
   let r: XrayReport;
   try {
-    r = await runXray(transport, { chainId: a.chainId, token: a.token, amountIn: a.amountIn, maxTaxBps: a.maxTaxBps });
+    r = await runXray(transport, { chainId: a.chainId, token: a.token, amountIn: a.amountIn, maxTaxBps: a.maxTaxBps, ...actors() });
   } catch (e) {
     if (e instanceof XrayError && e.code === 'bad_input') {
       throw Object.assign(new Error(`X-Ray input refused: ${e.message.replace(/^bad_input: /, '')}`), { code: 'bad_request' });
