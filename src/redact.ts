@@ -2,8 +2,8 @@
 // without its scheme, with its slashes escaped, split by an invisible character, as a host label or
 // on its own. What the server does know is every RPC URL it was configured with: every piece of those
 // is taken out of the text, in every form a node may write it, compared on a skeleton that ignores
-// case and invisible characters. One rule shared with the Hermes plugin (bp.py), pinned by the same
-// vectors: scripts/fixtures/scrub-vectors.json.
+// case and invisible characters and reads an escaped letter or digit as itself. One rule shared with
+// the Hermes plugin (bp.py), pinned by the same vectors: scripts/fixtures/scrub-vectors.json.
 
 /** A piece shorter than this (skeleton length) is never searched inside other text. */
 export const SHORT = 4;
@@ -17,24 +17,75 @@ function gap(c: string): boolean {
   return /^[\s\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]$/u.test(c);
 }
 
-/** s without gap characters, lower-cased where the lower case is one character; for each code unit
- *  of the skeleton, the index in s where its character starts and the index just after it. */
+const HEX = '0123456789abcdefABCDEF';
+const DEC = '0123456789';
+const ALNUM = /^[A-Za-z0-9]$/;
+
+/** The end of the run of up to most characters of digits in s from p. */
+function run(s: string, p: number, most: number, digits: string): number {
+  let j = p;
+  while (j < s.length && j - p < most && digits.includes(s[j]!)) j++;
+  return j;
+}
+
+/** [c, j] when s.slice(i, j) is %HH, \uHHHH, &#D; or &#xH; (up to 7 decimal or 6 hex digits) for c, an
+ *  ASCII letter or digit; null otherwise. Only letters and digits: a symbol keeps its written forms (FORMS). */
+function esc(s: string, i: number): [string, number] | null {
+  let p: number;
+  let j: number;
+  let stop: number;
+  let base: number;
+  let ok: boolean;
+  if (s.startsWith('%', i)) {
+    p = i + 1; base = 16;
+    j = stop = run(s, p, 2, HEX);
+    ok = j - p === 2;
+  } else if (s.startsWith('\\u', i)) {
+    p = i + 2; base = 16;
+    j = stop = run(s, p, 4, HEX);
+    ok = j - p === 4;
+  } else if (s.startsWith('&#', i)) {
+    const hexa = s[i + 2] === 'x' || s[i + 2] === 'X';
+    [p, base] = hexa ? [i + 3, 16] : [i + 2, 10];
+    j = run(s, p, hexa ? 6 : 7, hexa ? HEX : DEC);
+    ok = j > p && s.startsWith(';', j);
+    stop = j + 1;
+  } else {
+    return null;
+  }
+  if (ok) {
+    const v = parseInt(s.slice(p, j), base);
+    const c = String.fromCharCode(v);
+    if (v < 128 && ALNUM.test(c)) return [c, stop];
+  }
+  return null;
+}
+
+/** s without gap characters, an escaped ASCII letter or digit (esc) read as itself, lower-cased where
+ *  the lower case is one character; for each code unit of the skeleton, the index in s where its
+ *  character (or escape) starts and the index just after it. */
 function skel(s: string): { sk: string; from: number[]; to: number[] } {
   let sk = '';
   const from: number[] = [];
   const to: number[] = [];
   let i = 0;
-  for (const c of s) {
+  while (i < s.length) {
+    let c = String.fromCodePoint(s.codePointAt(i)!);
+    let j = i + c.length;
+    if (c === '%' || c === '\\' || c === '&') {
+      const e = esc(s, i);
+      if (e !== null) [c, j] = e;
+    }
     if (!gap(c)) {
       const low = c.toLowerCase();
       const k = cps(low) === 1 ? low : c;
       sk += k;
       for (let u = 0; u < k.length; u++) {
         from.push(i);
-        to.push(i + c.length);
+        to.push(j);
       }
     }
-    i += c.length;
+    i = j;
   }
   return { sk, from, to };
 }

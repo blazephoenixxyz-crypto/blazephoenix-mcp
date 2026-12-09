@@ -223,6 +223,9 @@ const SV = JSON.parse(readFileSync('scripts/fixtures/scrub-vectors.json', 'utf8'
 const cases = (layer, keep) => SV.filter((c) => c.layer === layer && keep(c)).map((c) => `scrub ${layer}: ${c.name}`);
 const SECRET = 'secret: the configured RPC key never reaches the agent';
 const MARK = '[redacted]';
+const LE_PCT = ['scrub redact: basic auth letters percent-escaped', 'scrub redact: password letters percent-escaped', 'scrub redact: password letters unicode-escaped and percent-escaped', 'scrub seal: seal: url with a letter percent-escaped'];
+const LE_UNI = ['scrub redact: basic auth letters unicode-escaped', 'scrub redact: password letters unicode-escaped and percent-escaped'];
+const LE_HTML = 'scrub redact: password letters as numeric html entities';
 const SCR = [
   ['SCR-1', S, 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'tokenText(scrubUrls(error), 400)', SECRET, 'properties'],
   ['SCR-2', S, 'SECRETS = rpcSecrets(rpc);', '', [SECRET, 'secret: a successful answer that quotes the configured URL is sealed'], 'properties'],
@@ -261,6 +264,14 @@ const SCR = [
   ['SCR-34', R, "longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))])", 'longsOf(basics)', ['scrub redact: basic auth F5 unpadded', 'scrub redact: basic auth F5 base64url unpadded']],
   ['SCR-35', R, "for (const k of longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))])) longs.add(k);", "for (const k of [...basics, ...basics.map((b) => b.replace(/=+$/, ''))]) longs.add(sk(k));", ['scrub redact: basic auth F5 percent-encoded', 'scrub redact: basic auth F5 JSON-escaped slash']],
   ['SCR-36', 'scripts/fixtures/scrub-vectors.json', '"_doc": "Shared redaction vectors:', '"_doc": "Shared redaction vectors;', "scrub: the fixture bytes are the Hermes plugin's (sha256)"],
+  // an escaped ASCII letter or digit (%HH, \uHHHH, &#D;, &#xH;) is read as itself when text is compared (esc), as bp._skel (M259-M265); red on 9922ce4
+  ['SCR-37', R, "if (c === '%' || c === '\\\\' || c === '&') {", 'if (i < 0) {', [...LE_PCT, ...LE_UNI, LE_HTML]],
+  ['SCR-38', R, "if (s.startsWith('%', i)) {", 'if (false) {', LE_PCT],
+  ['SCR-39', R, "} else if (s.startsWith('\\\\u', i)) {", '} else if (false) {', LE_UNI],
+  ['SCR-40', R, "} else if (s.startsWith('&#', i)) {", '} else if (false) {', LE_HTML],
+  ['SCR-41', R, "const HEX = '0123456789abcdefABCDEF';", "const HEX = '0123456789abcdef';", 'scrub redact: basic auth letters percent-escaped, upper-case hex'],
+  ['SCR-42', R, "const hexa = s[i + 2] === 'x' || s[i + 2] === 'X';", 'const hexa = false;', LE_HTML],
+  ['SCR-43', R, 'to.push(j);', 'to.push(i + c.length);', 'scrub redact: basic auth letters percent-escaped, upper-case hex, last letter escaped'],
 ];
 
 // verify_calldata (src/verify.ts, the tool in src/server.ts, the Hermes-judged fixture): one mutant per rule.

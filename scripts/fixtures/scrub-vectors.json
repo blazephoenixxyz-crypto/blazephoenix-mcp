@@ -514,6 +514,78 @@
    ],
    "text": "symbol rpc.example.org/v2/k3yS3cr\u20653tAbCdEf",
    "expect": "symbol [redacted]"
+  },
+  {
+   "name": "basic auth letters percent-escaped, lower-case hex",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "Authorization: Basic %64XN%6ccjk6cGE1NXdvc%6dQ=",
+   "expect": "Authorization: Basic [redacted]"
+  },
+  {
+   "name": "basic auth letters percent-escaped, upper-case hex, last letter escaped",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "Authorization: Basic dXN%6Ccjk6cGE1NXdvc%6D%51 denied",
+   "expect": "Authorization: Basic [redacted] denied"
+  },
+  {
+   "name": "basic auth letters unicode-escaped",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "{\"auth\":\"Basic \\u0064XN\\u006Ccjk6cGE1NXdvc\\u006dQ=\"}",
+   "expect": "{\"auth\":\"Basic [redacted]\"}"
+  },
+  {
+   "name": "password letters percent-escaped",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "auth p%61%355%77%6Frd failed",
+   "expect": "auth [redacted] failed"
+  },
+  {
+   "name": "password letters unicode-escaped and percent-escaped",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "{\"error\":\"bad credential \\u0070a55w%6frd\"}",
+   "expect": "{\"error\":\"bad credential [redacted]\"}"
+  },
+  {
+   "name": "password letters as numeric html entities",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "auth p&#97;55wor&#x64; failed",
+   "expect": "auth [redacted] failed"
+  },
+  {
+   "name": "escaped letters that spell another word are kept",
+   "layer": "redact",
+   "secrets": [
+    "https://user9:pa55word@rpc.example.org/"
+   ],
+   "text": "auth p%61%355wor%65 and \\u0070a55wor&#x65; ok",
+   "expect": "auth p%61%355wor%65 and \\u0070a55wor&#x65; ok"
+  },
+  {
+   "name": "seal: url with a letter percent-escaped",
+   "layer": "seal",
+   "secrets": [
+    "https://rpc.example.org/v2/k3yS3cr3tAbCdEf"
+   ],
+   "text": "symbol rpc.example.org/v2/k3yS3cr3t%41bCdEf",
+   "expect": "symbol [redacted]"
   }
  ]
 }

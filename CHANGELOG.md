@@ -4,16 +4,15 @@
 
 - Every answer is redacted by the configured RPC URLs themselves, not only by a URL pattern. An
   error text loses every piece of a configured URL (whole, without its scheme, host, path, query
-  values, user, password, fragment, path segments) in these forms: its reserved characters
-  percent-encoded or decoded, JSON- or HTML-escaped, slashes escaped, upper case, split by an
-  invisible character, and as a Basic credential in the spellings listed below. When a
-  credential is too short to remove safely, the node's text is withheld. Every string of every
-  answer is also sealed against the configured URLs. The rule and its 57 vectors
-  (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`) are shared byte for byte with
-  the Hermes plugin, pinned by the same sha256 in both repositories.
-- Redaction: a Basic credential is also removed in base64url, without its `=` padding, and
-  with its base64 symbols (`+`, `/`, `=`) percent-encoded or its `/` JSON-escaped, as in the Hermes
-  plugin. Before, only standard padded base64 written as is was removed.
+  values, user, password, fragment, path segments) in each of these forms: as configured; with its
+  reserved characters percent-encoded or decoded; JSON-escaped (non-ASCII as written or as
+  `\uXXXX`, slashes as written or escaped); HTML-escaped; in any letter case; split by an invisible
+  character; with any of its letters or digits written as `%XX`, `\uXXXX`, `&#NN;` or `&#xHH;`
+  (hex digits in either case); and as a Basic credential, `user:password` in base64 or base64url,
+  padded or not, in each of the same forms. When a credential is too short to remove safely, the
+  node's text is withheld. Every string of every answer is also sealed against the configured URLs.
+  The rule and its 65 vectors (`scripts/fixtures/scrub-vectors.json`, `scripts/test-scrub.mjs`)
+  are shared byte for byte with the Hermes plugin, pinned by the same sha256 in both repositories.
 - `build_swap`, `simulate_swap`: the zero address is refused as `recipient` and as `from`, at the
   input schema, before any quote or RPC call. The Router does not refuse it and `tokenOut` sent there
   is burned; the hosted API already refuses it (`bad_recipient`). Any other address, `0x…01` included,
