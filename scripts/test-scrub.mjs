@@ -13,7 +13,7 @@ const { stringify } = await import(join(here, '..', 'dist', 'text.js'));
 const RAW = readFileSync(join(here, 'fixtures', 'scrub-vectors.json'));
 const V = JSON.parse(RAW.toString('utf8'));
 // The same sha256 is pinned in the Hermes plugin (tests/test_offline.py): a case added on one side only turns both red.
-const FIXTURE_SHA256 = '7866d98c215dc54930d12881aa28a29384f935d56cc70892ff9ff00a7f410390';
+const FIXTURE_SHA256 = '736aea8c016dd516b733442597f876614125e9dbdd0e8f79594f9c92b28ea74e';
 
 let passed = 0;
 let failed = 0;
@@ -24,8 +24,8 @@ const check = (name, cond, detail = '') => {
 
 console.log('scrub vectors (shared with the Hermes plugin)');
 check('scrub: the fixture bytes are the Hermes plugin\'s (sha256)', createHash('sha256').update(RAW).digest('hex') === FIXTURE_SHA256);
-check('scrub: the fixture holds 74 cases, 59 redact and 15 seal',
-  V.cases.length === 74 && V.cases.filter((c) => c.layer === 'redact').length === 59 && V.cases.filter((c) => c.layer === 'seal').length === 15,
+check('scrub: the fixture holds 92 cases, 77 redact and 15 seal',
+  V.cases.length === 92 && V.cases.filter((c) => c.layer === 'redact').length === 77 && V.cases.filter((c) => c.layer === 'seal').length === 15,
   `${V.cases.length}`);
 check('scrub: the short length and the mark are the fixture\'s', SHORT === V.short && MARK === V.mark, `${SHORT} ${MARK}`);
 for (const c of V.cases) {
@@ -71,6 +71,37 @@ const got = rpcSecrets(cfg).sort().join(' ');
 check('rpcSecrets: every URL of a per-chain config, lists included', got === 'https://a.example/k1 https://b.example/k2 wss://c.example/k3', got);
 check('rpcSecrets: one URL', rpcSecrets('https://a.example/k1').join() === 'https://a.example/k1', '');
 check('rpcSecrets: no configuration, no secret', rpcSecrets(undefined).length === 0, '');
+
+// The Authorization header viem itself sends (captured on a loopback node), echoed back by the node:
+// redact must take it out whatever bytes the user info holds. Red on 70f65f7 for every latin-1 row (the
+// client sends the user info byte-wise, the redactor looked for its UTF-8 base64 only). Mutants: SCR-17
+// (redact returns the text) turns every row red; SCR-48 (no latin-1 form) the split latin-1 rows, which
+// only the derived form takes out whole. Above U+00FF the client sends no request (the shared vector
+// 'basic auth password above U+00FF' holds the UTF-8 form).
+console.log('the header the client sends (MCP-local, viem on a loopback node)');
+{
+  const http = await import('node:http');
+  const viem = await import('viem');
+  const seen = [];
+  const node = http.createServer((q, r) => { q.resume(); q.on('end', () => { seen.push(q.headers.authorization ?? null); r.writeHead(401); r.end('{}'); }); });
+  await new Promise((r) => node.listen(0, '127.0.0.1', r));
+  for (const [name, info] of [
+    ['latin-1 password', 'user9:t\u00f8ken12345'],
+    ['latin-1 password percent-encoded as UTF-8', 'user9:p%C3%A9ssW0rd'],
+    ['latin-1 user', 'us\u00e9r12345:pa55w0rdXYZ'],
+    ['ASCII', 'user9:pa55w0rdXYZ'],
+  ]) {
+    seen.length = 0;
+    const url = `http://${info}@127.0.0.1:${node.address().port}/rpc`;
+    try { await viem.createPublicClient({ transport: viem.http(url, { retryCount: 0 }) }).getChainId(); } catch { /* the 401 */ }
+    const sent = seen[0] ?? '';
+    const got = redact(`node answered 401: got Authorization: ${sent} end`, [url]);
+    check(`header on the wire: ${name} is taken out`, /^Basic \S{8,}$/.test(sent) && got === 'node answered 401: got Authorization: Basic [redacted] end', `${sent} -> ${got}`);
+    const bare = sent.slice(6);
+    check(`header on the wire: ${name}, its base64 alone and split, is taken out`, redact(`auth ${bare.slice(0, 10)}\u200b${bare.slice(10)} end`, [url]) === 'auth [redacted] end', bare);
+  }
+  node.close();
+}
 
 console.log(failed === 0 ? `\nscrub: ${passed} passed, 0 failed` : `\nscrub: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

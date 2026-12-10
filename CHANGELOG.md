@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Redaction, Basic credentials: a Basic credential of a configured RPC URL is taken out in every byte sequence a client may send for `user:password`: percent-decoded, as written and percent-encoded, each in UTF-8 and in latin-1 (one byte per character, as `btoa` and HTTP clients encode it), in base64 and base64url, padded or not, in each of the forms above. A base64 run that reads as a configured user followed by `:` is taken out whatever the password. The value of any header whose name ends in `authorization`, in any letter case (`Proxy-Authorization` included; one token or an auth-param list such as Digest), becomes `[redacted]` with the header name and scheme kept, whatever URL it came from; so does a token after the word `basic` that reads as base64 of bytes holding `:`. A `Basic realm=` challenge and the words `basic auth` are kept. Pinned by 18 new shared vectors (92 cases, 77 redact and 15 seal, the same bytes as the Hermes plugin), by checks on the header viem sends on the wire, and by mutants SCR-48 to SCR-58.
 - `xray_token`: every call runs the X-Ray from two fresh random addresses drawn for that call (X buys,
   sells and transfers; Y receives the transfer), passed to the SDK X-Ray as X and Y, so the sender is
   not a function of the input. A fixed pair (`BLAZEPHOENIX_XRAY_TEST_ACTORS=<X>,<Y>`, used by the
