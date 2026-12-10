@@ -328,14 +328,70 @@ function hide(text: string, keys: Keys): string {
   return out + text.slice(last);
 }
 
+// ---- Basic credentials: every byte sequence a client may encode, and the header whatever it holds ----
+// A byte string holds one byte per character (0-255), as btoa and atob read and write it.
+
+/** The UTF-8 bytes of s. */
+const utf8 = (s: string): string => String.fromCharCode(...new TextEncoder().encode(s));
+/** The bytes of s written one per character (latin-1, what btoa and HTTP clients send), or null when a
+ *  character is above U+00FF and has no such form. */
+const latin1 = (s: string): string | null => (/^[\x00-\xff]*$/.test(s) ? s : null);
+/** Every byte sequence a client may send for the parts joined by ':': percent-decoded, as written and
+ *  percent-encoded, each in UTF-8 and in latin-1. */
+function credBytes(parts: readonly string[]): string[] {
+  const out = new Set<string>();
+  const enc = parts.map((p) => quote(unquote(p)));
+  const forms = [parts.map(unquote), parts, ...(enc.every((q) => q.length === 1) ? [enc.map((q) => q[0]!)] : [])];
+  for (const f of forms) {
+    const s = f.join(':');
+    out.add(utf8(s));
+    const l = latin1(s);
+    if (l !== null) out.add(l);
+  }
+  return [...out];
+}
+
+/** The bytes of a base64 or base64url token (padded or not), or null when it has no such reading. */
+function unbase64(t: string): string | null {
+  const s = t.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
+  if (!/^[A-Za-z0-9+/]+$/.test(s) || s.length % 4 === 1) return null;
+  return atob(s + '='.repeat((4 - (s.length % 4)) % 4));
+}
+
+/** What a Basic credential of the configured URLs is: the bytes of user:password, and of each user. */
+type Known = { creds: Set<string>; users: string[] };
+
+/** The value of an Authorization header (any header name ending in it): an auth-param list
+ *  (Digest and the like), or one token. Explicit ASCII classes only, so the plugin's regex is this one. */
+const C = String.raw`(?:[^ \t\r\n"'<>\\]|\\[^ \t\r\n"'<>\\])+`;
+const P = String.raw`[A-Za-z0-9!#$%&*+.^_\x60|~-]+=(?:"[^"\r\n]*"|[^ \t\r\n",]*)`;
+const AUTH = new RegExp(String.raw`(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]*authorization\\?["']?[ \t]*[:=][ \t]*\\?["']?)([A-Za-z][A-Za-z0-9!#$%&*+.^_\x60|~-]*[ \t]+(?=[^ \t\r\n]))?(${P}(?:[ \t]*,[ \t]*${P})+|${C})`, 'gi');
+/** A Basic token anywhere: the word basic, then a token that reads as base64 of bytes holding ':'. */
+const BASIC = new RegExp(String.raw`(^|[^A-Za-z0-9_-])(basic[ \t]+)(${C})`, 'gi');
+/** A run that may be base64 or base64url. */
+const RUN = /[A-Za-z0-9+/_-]+={0,2}/g;
+
+/** text with every Authorization value, every Basic token and every base64 run that reads as a known
+ *  credential (or as a known user, ':' and anything) replaced by MARK; scheme and header name are kept. */
+function basic(text: string, known: Known): string {
+  text = text.replace(AUTH, (_m, pre: string, name: string, scheme: string | undefined) => `${pre}${name}${scheme ?? ''}${MARK}`);
+  text = text.replace(BASIC, (m, pre: string, word: string, tok: string) => (unbase64(tok)?.includes(':') ? `${pre}${word}${MARK}` : m));
+  return text.replace(RUN, (m) => {
+    const b = unbase64(m);
+    return b !== null && (known.creds.has(b) || known.users.some((u) => b.startsWith(`${u}:`))) ? MARK : m;
+  });
+}
+
 /** Text with every piece of every URL in secrets taken out, in every written form (FORMS, and base64
- *  of the user info), compared on the skeleton, with escapes read and as written (hide). Pieces: the URL,
+ *  of the user info), compared on the skeleton, with escapes read and as written (hide); then every
+ *  Authorization value, Basic token and base64 of a known credential (basic). Pieces: the URL,
  *  without scheme, netloc, host, path, query, each query value, user, password, fragment, each path
  *  segment. A path segment under SHORT is removed only where it stands alone. null when a query value,
  *  user, password or fragment is under SHORT: it cannot be removed safely, so the caller withholds the text. */
 export function redact(text: string, secrets: readonly string[]): string | null {
   const longs = PATHS.map(() => new Set<string>());
   const shorts = PATHS.map(() => new Set<string>());
+  const known: Known = { creds: new Set(), users: [] };
   for (const url of secrets) {
     const p = splitUrl(url);
     let creds: string[] = [];
@@ -351,20 +407,22 @@ export function redact(text: string, secrets: readonly string[]): string | null 
     if (creds.some((c) => cps(sk(c)) < SHORT)) return null;
     let segs = p.path.split('/').filter((s) => s);
     segs = [...segs, ...segs.map(unquote)];
+    // an Authorization: Basic header the node may print back, in every byte sequence a client sends
+    const bytes = p.at ? credBytes([p.user, p.pw]) : [];
+    for (const b of bytes) known.creds.add(b);
+    if (p.at && p.user) known.users.push(...credBytes([p.user]));
+    const b64s = bytes.map(btoa);
+    const basics = [...b64s, ...b64s.map((b) => b.replace(/\+/g, '-').replace(/\//g, '_'))];
     for (const [n, e] of PATHS.entries()) {
       for (const k of longsOf([url, p.bare, p.netloc, p.host, p.path, p.query, ...creds, ...segs], e)) longs[n]!.add(k);
-      if (p.at) { // an Authorization: Basic header the node may print back
-        const b64 = Buffer.from(`${unquote(p.user)}:${unquote(p.pw)}`, 'utf8').toString('base64');
-        const basics = [b64, b64.replace(/\+/g, '-').replace(/\//g, '_')];
-        // F5: base64 or base64url, padded or not, each in every FORMS spelling (%-encoded, JSON, HTML)
-        for (const k of longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))], e)) longs[n]!.add(k);
-      }
+      // F5: base64 or base64url, padded or not, each in every FORMS spelling (%-encoded, JSON, HTML)
+      for (const k of longsOf([...basics, ...basics.map((b) => b.replace(/=+$/, ''))], e)) longs[n]!.add(k);
       for (const s of segs) if (cps(sk(s, e)) > 0 && cps(sk(s, e)) < SHORT) shorts[n]!.add(s);
     }
   }
-  return hide(text, PATHS.map((e, n): Keys[number] => [e, order(longs[n]!), [...shorts[n]!]
+  return basic(hide(text, PATHS.map((e, n): Keys[number] => [e, order(longs[n]!), [...shorts[n]!]
     .sort((a, b) => cps(sk(b, e)) - cps(sk(a, e)) || cmp(sk(a, e), sk(b, e)) || cmp(a, b))
-    .map((s) => sk(s, e))]));
+    .map((s) => sk(s, e))])), known);
 }
 
 /** The skeletons seal() looks for, for each path: every configured URL whole, without its scheme, and host
