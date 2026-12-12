@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs, scripts/test-scrub.mjs,
-// scripts/test-verify.mjs, scripts/test-lookalike.mjs and scripts/test-mutants-guard.mjs — every check
+// scripts/test-verify.mjs, scripts/test-lookalike.mjs, scripts/test-notice.mjs and scripts/test-mutants-guard.mjs — every check
 // there names the mutant that must turn it red. A check that stays green on its mutant proves nothing.
 //
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
@@ -10,6 +10,7 @@
 //   MUTANT_LOG_DIR=<dir>                also write each mutant's suite output to <dir>/<id>.log
 //   node scripts/mutants.mjs vc         run the verify_calldata catalogue (VC-*) only
 //   node scripts/mutants.mjs la         run the get_token_info look-alike catalogue (LA-*) only
+//   node scripts/mutants.mjs ln         run the launch-notice catalogue (LN-*) only
 //   node scripts/mutants.mjs mg         run the runner's own guards (MGD-*) only
 //   node scripts/mutants.mjs shard=K/N  run shard K of N of the selection (CI runs N shards in a matrix)
 // Any other argument, a catalogue name next to a number, or a run that picks no mutant, exits 2
@@ -352,6 +353,51 @@ const LA = [
   ['LA-7', LAF, '"skeleton": "WRAPPEDETHER"', '"skeleton": "WRAPPEDETHEP"', ['lookalike fixture sha256', 'lookalike: the installed SDK gives every fixture report']],
 ];
 
+// The BZPX launch notice (src/notice.ts, scripts/test-notice.mjs): the text, the expiry, and each
+// place the server says it. Goes with src/notice.ts after 18 Dec 2026.
+const NT = 'src/notice.ts';
+const ATSTART = "(noticeAtStart ? ` ${LAUNCH_NOTICE_SHORT}` : '')";
+const BESIDE = 'run(() => client.deployments(), noticeField)';
+const PRODUCER = 'client.deployments(), noticeField)';
+const REFUSAL = 'e instanceof BzpxRefusal ? noticeField() : {}';
+const LNM = [
+  ['LN-1', NT, 'at launch on', 'soon on', 'notice text: LAUNCH_NOTICE word for word'],
+  ['LN-2', NT, '17 December 2026; any', '17 December 2026, at noon; any', 'notice text: LAUNCH_NOTICE_SHORT word for word'],
+  ['LN-3', NT, "'BZPX, the", "'BZPX — the", 'notice text: printable ASCII only'],
+  ['LN-4', NT, 'https://blazephoenix.xyz;', 'https://blazephoenix.xyz/bzpx;', 'notice text: the only URLs are the two channels'],
+  ['LN-5', NT, 'the BlazePhoenix token,', 'the BlazePhoenix token, priced in ETH,', 'notice text: no price, pair, hour, promise or licence word'],
+  ['LN-6', NT, 'Date.UTC(2026, 11, 18)', 'Date.UTC(2026, 11, 19)', 'notice clock: the expiry is 18 Dec 2026 00:00 UTC'],
+  ['LN-7', NT, 'now < LAUNCH_NOTICE_EXPIRES_AT;', 'now < LAUNCH_NOTICE_EXPIRES_AT - 1;', 'notice clock: present one millisecond before the expiry'],
+  ['LN-8', NT, 'now < LAUNCH_NOTICE_EXPIRES_AT;', 'now <= LAUNCH_NOTICE_EXPIRES_AT;', 'notice clock: absent at the expiry instant and after'],
+  ['LN-9', NT, '{ notice: LAUNCH_NOTICE } : {});', '{ notice: LAUNCH_NOTICE } : { notice: undefined });', 'notice clock: after the expiry the key is absent'],
+  // a default that is not the clock: each producer on its own
+  ['LN-10', NT, '(now: number = Date.now()): boolean', '(now: number = 0): boolean', 'notice clock: with no argument the answer follows Date.now()'],
+  ['LN-11', NT, '(now: number = Date.now()): { notice?: string }', '(now: number = 0): { notice?: string }', 'notice clock: with no argument the answer follows Date.now()'],
+  ['LN-12', S, 'const noticeAtStart = launchNoticeActive();', 'const noticeAtStart = !launchNoticeActive();', 'notice stdio: on the real clock the server says what the date says'],
+  ['LN-13', S, '{ instructions: LAUNCH_NOTICE } : undefined', '{ instructions: LAUNCH_NOTICE_SHORT } : undefined', 'notice initialize: the instructions are the notice before the expiry'],
+  ['LN-14', S, 'noticeAtStart ? { instructions: LAUNCH_NOTICE } : undefined', '{ instructions: LAUNCH_NOTICE }', 'notice initialize: no instructions from the expiry on'],
+  ['LN-15', S, ATSTART, "(noticeAtStart && false ? ` ${LAUNCH_NOTICE_SHORT}` : '')", 'notice tools/list: find_token ends with the short notice before the expiry'],
+  ['LN-16', S, ATSTART, '` ${LAUNCH_NOTICE_SHORT}`', 'notice tools/list: find_token reads as it did from the expiry on'],
+  // the sentence on a second tool
+  ['LN-17', S, "per chain and protocol version.',", "per chain and protocol version.' + " + ATSTART + ',', 'notice tools/list: every other name, description and schema is the same on both sides'],
+  ['LN-18', S, BESIDE, 'run(() => client.deployments())', 'notice get_deployments: the notice sits beside the result before the expiry'],
+  ['LN-19', S, PRODUCER, 'client.deployments(), () => ({ notice: LAUNCH_NOTICE }))', 'notice get_deployments: { ok, result } alone from the expiry on'],
+  // the notice inside the registry answer, as well as beside it
+  ['LN-20', S, BESIDE, 'run(async () => ({ ...(await client.deployments()), ...noticeField() }), noticeField)', 'notice get_deployments: the result is the same on both sides'],
+  // decided once, when the process starts
+  ['LN-21', S, PRODUCER, 'client.deployments(), () => (noticeAtStart ? { notice: LAUNCH_NOTICE } : {}))', 'notice get_deployments: the clock is read on each call'],
+  ['LN-22', S, REFUSAL, '{}', 'notice BZPX refusal: the envelope carries the notice byte for byte before the expiry'],
+  // the notice treated like the text of an error: its URLs reduced to their hosts
+  ['LN-23', S, '400), ...extra }', '400), ...(extra.notice ? { notice: scrubUrls(extra.notice) } : {}) }',
+    ['notice BZPX refusal: the envelope carries the notice byte for byte before the expiry', 'notice BZPX refusal: with an RPC configured the notice is still byte for byte']],
+  ['LN-24', S, '400), ...extra }', "400) + (extra.notice ?? ''), ...extra }", 'notice BZPX refusal: code and error are the same on both sides'],
+  ['LN-25', S, REFUSAL, 'e instanceof BzpxRefusal ? { notice: LAUNCH_NOTICE } : {}', 'notice BZPX refusal: { ok, code, error } alone from the expiry on'],
+  ['LN-26', S, REFUSAL, 'noticeField()', ['notice other errors: no other error carries the notice', 'notice quote tools: get_quote, build_swap and simulate_swap answer the same bytes on both sides']],
+  // keyed on the code instead of the refusal: a missing amount is bad_request too
+  ['LN-27', S, REFUSAL, "err.code === 'bad_request' ? noticeField() : {}", 'notice other errors: no other error carries the notice'],
+  ['LN-28', S, 'notice: () => Notice = () => ({})', 'notice: () => Notice = noticeField', 'notice other answers: a tool other than get_deployments answers { ok, result } alone'],
+];
+
 // The runner's own guards (scripts/test-mutants-guard.mjs). The target is this file, so every `old`
 // is split in two here: written whole, it would occur twice and read as STALE.
 const MG = 'scripts/mutants.mjs';
@@ -381,6 +427,7 @@ const SUITES = {
   scrub: ['node', 'scripts/test-scrub.mjs'],
   verify: ['node', 'scripts/test-verify.mjs'],
   lookalike: ['node', 'scripts/test-lookalike.mjs'],
+  notice: ['node', 'scripts/test-notice.mjs'],
   'mutants-guard': ['node', 'scripts/test-mutants-guard.mjs'],
 };
 const ALL = [
@@ -389,6 +436,7 @@ const ALL = [
   ...SCR.map(([id, file, old, neu, tests, suite = 'scrub']) => ({ id, file, old, neu, tests, suite, scr: true })),
   ...VC.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'verify' })),
   ...LA.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'lookalike' })),
+  ...LNM.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'notice' })),
   ...MGD.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'mutants-guard' })),
 ];
 // A named catalogue runs alone; every other argument must be the number of an ATQ-periferia mutant.
@@ -399,6 +447,7 @@ const NAMED = {
   scr: (m) => m.scr,
   vc: (m) => m.suite === 'verify',
   la: (m) => m.suite === 'lookalike',
+  ln: (m) => m.suite === 'notice',
   mg: (m) => m.suite === 'mutants-guard',
 };
 const args = process.argv.slice(2);

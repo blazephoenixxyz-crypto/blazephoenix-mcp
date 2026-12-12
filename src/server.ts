@@ -25,6 +25,7 @@ import { thirdPartySignals } from './thirdParty.js';
 import { actorsFrom, failedTransport, transportOver, xrayToken } from './xray.js';
 import { findTokenTool, onchainDiscovery, resolveSources, SOURCES } from './find.js';
 import { verifyCalldata } from './verify.js';
+import { LAUNCH_NOTICE, LAUNCH_NOTICE_SHORT, launchNoticeActive, noticeField } from './notice.js';
 import type { Transport } from '@blazephoenix/sdk/xray';
 import { lookalike } from '@blazephoenix/sdk/find';
 
@@ -67,14 +68,18 @@ let SECRETS: readonly string[] = [];
 let SEAL: (s: string) => string = (s) => s;
 const WITHHELD = 'the node answered with an error; its text is withheld: it could carry your RPC key';
 
-const ok = (result: unknown) => ({ content: [{ type: 'text' as const, text: stringify({ ok: true, result }, SEAL) }] });
+/** The launch notice beside an answer (src/notice.ts): `{ notice }` while it is active, `{}` after. */
+type Notice = { notice?: string };
+
+const ok = (result: unknown, extra: Notice = {}) => ({ content: [{ type: 'text' as const, text: stringify({ ok: true, result, ...extra }, SEAL) }] });
 /** An error's text may quote the RPC URL it called, and the words of a token that reverted:
  *  every piece of a configured RPC URL is taken out of it in any form (redact; withheld when that
  *  cannot be done safely), every other URL is reduced to its host, and the text is cleaned and
- *  capped like any other text that comes from outside. */
-const fail = (code: string, error: string) => ({
+ *  capped like any other text that comes from outside. The launch notice is ours, not the error's:
+ *  it travels in its own field, so none of that reduces its URLs or caps it. */
+const fail = (code: string, error: string, extra: Notice = {}) => ({
   isError: true,
-  content: [{ type: 'text' as const, text: stringify({ ok: false, code, error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400) }, SEAL) }],
+  content: [{ type: 'text' as const, text: stringify({ ok: false, code, error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400), ...extra }, SEAL) }],
 });
 
 /** The path a route takes, never the amounts along it: the exact dry-run is there to change
@@ -95,12 +100,19 @@ const pathOf = (r: PathRoute) => JSON.stringify(r.hops.map((h) => [
   ]),
 ]));
 
-async function run(fn: () => Promise<unknown>) {
+/** The refusal of the BZPX ticker: the one error whose envelope carries the launch notice. */
+class BzpxRefusal extends Error {
+  readonly code = 'bad_request';
+}
+
+/** `notice` is asked when the answer is built, never when the tool is registered. */
+async function run(fn: () => Promise<unknown>, notice: () => Notice = () => ({})) {
   try {
-    return ok(await fn());
+    return ok(await fn(), notice());
   } catch (e) {
     const err = e as { code?: unknown; message?: unknown };
-    return fail(typeof err.code === 'string' ? err.code : 'error', typeof err.message === 'string' ? err.message : String(e));
+    return fail(typeof err.code === 'string' ? err.code : 'error', typeof err.message === 'string' ? err.message : String(e),
+      e instanceof BzpxRefusal ? noticeField() : {});
   }
 }
 
@@ -135,7 +147,7 @@ const SOLVENCY_COMING_SOON = 'Proof-of-solvency: coming soon';
 function refuseBzpx(sides: Record<string, string | undefined>) {
   for (const [side, ref] of Object.entries(sides)) {
     if (typeof ref === 'string' && ref.trim().toUpperCase() === 'BZPX') {
-      throw Object.assign(new Error(`${side}: ${BZPX_COMING_SOON}`), { code: 'bad_request' });
+      throw new BzpxRefusal(`${side}: ${BZPX_COMING_SOON}`);
     }
   }
 }
@@ -166,7 +178,10 @@ async function main() {
     process.exit(1);
   }
 
-  const server = new McpServer({ name: 'blazephoenix', version: VERSION });
+  // The launch notice as it stands when the process starts: initialize and tools/list are answered
+  // once, from here. From 18 Dec 2026 00:00 UTC the server is built as before, with no instructions.
+  const noticeAtStart = launchNoticeActive();
+  const server = new McpServer({ name: 'blazephoenix', version: VERSION }, noticeAtStart ? { instructions: LAUNCH_NOTICE } : undefined);
   const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 
   server.registerTool(
@@ -340,7 +355,7 @@ async function main() {
       inputSchema: strict({}),
       annotations: { ...readOnly, title: 'Get the deployment registry' },
     },
-    async () => run(() => client.deployments()),
+    async () => run(() => client.deployments(), noticeField),
   );
 
   server.registerTool(
@@ -405,7 +420,8 @@ async function main() {
         + 'are ranked by measured depth: the first is labelled "most liquid" only when its depth is MEASURED (no label when it is NOT_MEASURED), never "official". It never chooses one and never selects one '
         + 'for a swap: N tokens use a ticker, impostors copy tickers, and liquidity is not safety (it can be withdrawn). To swap, '
         + 'pass the 0x address you verified; xray_token measures one candidate. Proposed addresses past the read limit are not read '
-        + 'but named: omittedAddresses lists them and omittedNotMeasured those with no complete measure (absent is not zero).',
+        + 'but named: omittedAddresses lists them and omittedNotMeasured those with no complete measure (absent is not zero).'
+        + (noticeAtStart ? ` ${LAUNCH_NOTICE_SHORT}` : ''),
       inputSchema: strict({
         chain: z.union([z.string(), z.number()]).describe('base | eth | optimism | arbitrum, or a numeric chain id'),
         query: z.string().min(1).max(64).describe('a name or ticker, for example PEPE'),
