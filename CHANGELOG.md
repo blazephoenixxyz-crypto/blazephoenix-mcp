@@ -1,17 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
 
 - Launch notice, until 18 Dec 2026 00:00 UTC: "BZPX, the BlazePhoenix token, launches on the
   BaseStonk launchpad on Base on 17 December 2026. The contract address will be published at launch
   on https://x.com/BLAZEPHOENYX and https://blazephoenix.xyz; any BZPX address seen before that is
   not ours." The server sends it as its `instructions` at initialize, `get_deployments` answers
   `{ ok, result, notice }`, the refusal of the BZPX ticker answers `{ ok, code, error, notice }`, and
-  the `find_token` description ends with its one-sentence form. No other answer changes:
-  `get_quote`, `build_swap`, `simulate_swap` and `verify_calldata` return the same bytes as before.
+  the `find_token` description ends with its one-sentence form. No other answer changes for
+  the notice: `get_quote`, `build_swap`, `simulate_swap` and `verify_calldata` answer as before.
   The notice retires itself on the clock (`src/notice.ts`); `instructions` and the description are
   read when the process starts, the two answers on every call. Pinned by `scripts/test-notice.mjs`
   (27 checks, both sides of the expiry) and mutants LN-1 to LN-28.
+- Requires `@blazephoenix/sdk` ^1.10.0. On Base, the swap calldata of `build_swap` (and the plan that
+  `simulate_swap` returns) now ends with the Base Builder Code suffix (ERC-8021, `bc_rr7fua1b`) that
+  the SDK appends; the Router ignores it and the swap settles the same, and `verify_calldata` already
+  accepts it. Other chains carry no suffix. Pinned by two checks in `scripts/test-properties.mjs` and
+  mutants ATQ-periferia-72 and -73.
 - `xray_token`: every call runs the X-Ray from two fresh random addresses drawn for that call (X buys,
   sells and transfers; Y receives the transfer), passed to the SDK X-Ray as X and Y, so the sender is
   not a function of the input. A fixed pair (`BLAZEPHOENIX_XRAY_TEST_ACTORS=<X>,<Y>`, used by the
