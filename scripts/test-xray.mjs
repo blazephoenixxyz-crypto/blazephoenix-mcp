@@ -10,7 +10,7 @@
 // The tax oracle is the fake token's own tax (300 bps in happy300; 2000 bps on the sell only in floor,
 // kept by the token), set before the run, not read from the output. Other exact amounts are the
 // recorded outputs of the same fake. The tier limits are pinned as literals, copied from TIER_LIMITS
-// in the SDK (src/xray/tiers.ts) at the version the fixture was recorded with.
+// in the SDK (src/xray/tiers.ts) at 1.10.0, the version CI installs (the transcripts still replay).
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { xrayStart } from '@blazephoenix/sdk/xray';
@@ -59,7 +59,10 @@ const run = async (name) => {
 const why = (out) => (out.notMeasured ?? []).map((n) => n.why);
 const FOT_BUY = 'buy of a fee-on-transfer token: the Router moves it twice (pool to router, router to buyer), each taxed, but the buy tax is read as one move (D = (1 - t) * net), so it is over-stated (conservative), not measured as two';
 const TIER_A_LIMITS = [
+  'every call carries a fixed gas (a Router sale 3,000,000; after an intrinsic-gas retry, a share of the block gas limit): a sale that needs more runs out of gas and reads as a failed sale, so a token whose sale costs more is CONDEMN here (errs toward condemning)',
+  'no direct sale to the pair: a Router sale that fails is not retried as a transfer to the pair and pair.swap, so it is CONDEMN with the direct sale not measured, even when only our route fails',
   'Nitro chains: block.number seen by contracts is the L1 number; a later-sell gap in L2 blocks does not move it',
+  'one later sell, at one point N blocks on (block B+4+N, about N block times later; N in conditions.blocksLater, XrayInput.N, default 100): a tax or limit that turns on by block or time after it, or only in between, is not measured',
   'transfer to the pair: a fee paid to another wallet that donates tokens back into the pair in the same transfer (no swap) offsets the pair balance; no balance read separates it, so that fee is understated',
   'later sell of a fee-on-transfer token: the Router prices it on pair balance minus reserve, so it also takes what the transfer to the pair left in the pair; the seller gets more than the quote and the later sell is NOT_MEASURED (over-credit); that excess is not modelled',
   FOT_BUY,
@@ -94,7 +97,7 @@ console.log('xray: replayed scenarios (pure)');
     && !(out.notMeasured ?? []).some((n) => n.what === 'roundTripLossBps')
     && out.instruments.every((i) => !Object.hasOwn(i.values ?? {}, 'roundTripLossBps'))
     && why(out).some((w) => /future owner actions/.test(w)) && why(out).some((w) => /your own address/.test(w)), JSON.stringify(out.notMeasured));
-  check('happy300: tier A covers every class and carries its four limits, from the SDK report',
+  check('happy300: tier A covers every class and carries its limits, from the SDK report',
     JSON.stringify(out.uncovered) === '[]' && JSON.stringify(out.limits) === JSON.stringify(TIER_A_LIMITS)
     && TIER_A_LIMITS.every((l) => why(out).includes(`tier A:d4: ${l}`))
     && !(out.notMeasured ?? []).some((n) => n.what === 'tier uncovered'), JSON.stringify([out.uncovered, out.limits]));

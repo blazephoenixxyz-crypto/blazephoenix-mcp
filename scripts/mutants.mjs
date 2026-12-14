@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Mutation catalogue for scripts/test-properties.mjs, scripts/test-thirdparty.mjs, scripts/test-scrub.mjs,
-// scripts/test-verify.mjs, scripts/test-lookalike.mjs and scripts/test-mutants-guard.mjs — every check
+// scripts/test-verify.mjs, scripts/test-lookalike.mjs, scripts/test-notice.mjs and scripts/test-mutants-guard.mjs — every check
 // there names the mutant that must turn it red. A check that stays green on its mutant proves nothing.
 //
 //   node scripts/mutants.mjs            run all (one at a time; never alongside `npm test`)
@@ -10,6 +10,7 @@
 //   MUTANT_LOG_DIR=<dir>                also write each mutant's suite output to <dir>/<id>.log
 //   node scripts/mutants.mjs vc         run the verify_calldata catalogue (VC-*) only
 //   node scripts/mutants.mjs la         run the get_token_info look-alike catalogue (LA-*) only
+//   node scripts/mutants.mjs ln         run the launch-notice catalogue (LN-*) only
 //   node scripts/mutants.mjs mg         run the runner's own guards (MGD-*) only
 //   node scripts/mutants.mjs shard=K/N  run shard K of N of the selection (CI runs N shards in a matrix)
 // Any other argument, a catalogue name next to a number, or a run that picks no mutant, exits 2
@@ -121,7 +122,7 @@ const M = [
   [S, 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400)', 'tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 4000)', SIM],
   // uid 4194: every string on its way out is cleaned by what it holds, under any key and at any
   // depth; one mutant per sub-class of the class, per vector, and per thing the cleaner must keep.
-  [S, 'text: stringify({ ok: false, code, error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400) }, SEAL)', 'text: JSON.stringify({ ok: false, code, error: scrubUrls(redact(error, SECRETS) ?? WITHHELD) })', SIM],
+  [S, 'text: stringify({ ok: false, code, error: tokenText(scrubUrls(redact(error, SECRETS) ?? WITHHELD), 400), ...extra }, SEAL)', 'text: JSON.stringify({ ok: false, code, error: scrubUrls(redact(error, SECRETS) ?? WITHHELD), ...extra })', SIM],
   [T, '    return visibleText(x);\n  }, 2);', '    return x;\n  }, 2);', [KEYS, NEST, ARR, SVS, S2060, SAD, STAG, SCS, SALL]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\p{Variation_Selector}])', [SVS, DIN, HAND]],
   [T, '(?![\\t\\n])', '(?![\\t\\n\\u{2060}-\\u{2065}])', [S2060, HAND]],
@@ -154,7 +155,13 @@ const M = [
   // 70: the actors are not passed, so the SDK derives them from the input again.
   ['src/xray.ts', 'maxTaxBps: a.maxTaxBps, ...actors() });', 'maxTaxBps: a.maxTaxBps });', 'xray actors: every call of the same input draws fresh X and Y'],
   // 71: the fixed actors are honoured without NODE_ENV=test.
-  ['src/xray.ts', "if (env.NODE_ENV === 'test' && fixed.length === 2", 'if (fixed.length === 2', 'xray actors: BLAZEPHOENIX_XRAY_TEST_ACTORS is ignored without NODE_ENV=test'],
+  ['src/xray.ts', "if (env.NODE_ENV === 'test' && fixed.length === 2", 'if (fixed.length === 2', 'xray actors: BLAZEPHOENIX_XRAY_TEST_ACTORS is ignored without NODE_ENV=test'],  // build_swap calldata and the Base Builder Code (scripts/test-properties.mjs, attribution).
+  // 72: the client built without attribution, so Base calldata loses the suffix.
+  [S, 'new BlazePhoenix({ rpc, version: pin })', 'new BlazePhoenix({ rpc, version: pin, attribution: false })', 'attribution: build_swap on Base ends with the Builder Code suffix'],
+  // 73: the suffix appended on every chain other than Base as well.
+  [S, 'return client.buildSwap(asSwap(a));',
+    "return client.buildSwap(asSwap(a)).then((p) => (p.tx.chainId === 8453 ? p : { ...p, tx: { ...p.tx, data: `${p.tx.data}62635f72723766756131620b0080218021802180218021802180218021` as Hex } }));",
+    'attribution: build_swap on Ethereum, Optimism, Arbitrum and Robinhood carries no suffix'],
 ];
 
 
@@ -192,7 +199,7 @@ const TPM = [
   ['TPM-27', P, "].filter(Boolean).join(' · ')", "].filter(Boolean).join(' | ')", 'tp golden Proof of Stock: headlines'],
   ['TPM-28', S, "annotations: { ...readOnly, title: 'Third-party signals on a token' }", "annotations: { title: 'Third-party signals on a token' }", 'tp stdio tools: third_party_signals is listed'],
   ['TPM-30', P, "f(url, { signal: ctl.signal, headers: { 'user-agent': USER_AGENT }, redirect: 'error' })", "f(url, { signal: ctl.signal, redirect: 'error' } as never)", ['tp golden request: the init', 'tp stdio privacy: one request']],
-  ['TPM-31', P, "USER_AGENT = 'BlazePhoenix/1.5.0 (mcp)'", "USER_AGENT = 'BlazePhoenix/1.4.0 (mcp)'", ['tp user-agent: names BlazePhoenix', 'tp golden request: the init', 'tp stdio privacy: one request']],
+  ['TPM-31', P, "USER_AGENT = 'BlazePhoenix/1.6.0 (mcp)'", "USER_AGENT = 'BlazePhoenix/1.5.0 (mcp)'", ['tp user-agent: names BlazePhoenix', 'tp golden request: the init', 'tp stdio privacy: one request']],
   ['TPM-32', P, "headers: { 'user-agent': USER_AGENT }, redirect: 'error' })", "headers: { 'user-agent': USER_AGENT } } as never)", ['tp redirect: a provider that answers 3xx', 'tp golden request: the init', 'tp stdio privacy: one request']],
   ['TPM-33', P, 'if (b.chain !== c.chain || ', 'if (', 'tp identity chain: a listed answer'],
   ['TPM-34', P, " || typeof b.address !== 'string' || b.address.toLowerCase() !== input.address.toLowerCase()) return unavailable;", ') return unavailable;', 'tp identity address: a listed answer'],
@@ -352,6 +359,51 @@ const LA = [
   ['LA-7', LAF, '"skeleton": "WRAPPEDETHER"', '"skeleton": "WRAPPEDETHEP"', ['lookalike fixture sha256', 'lookalike: the installed SDK gives every fixture report']],
 ];
 
+// The BZPX launch notice (src/notice.ts, scripts/test-notice.mjs): the text, the expiry, and each
+// place the server says it. Goes with src/notice.ts after 18 Dec 2026.
+const NT = 'src/notice.ts';
+const ATSTART = "(noticeAtStart ? ` ${LAUNCH_NOTICE_SHORT}` : '')";
+const BESIDE = 'run(() => client.deployments(), noticeField)';
+const PRODUCER = 'client.deployments(), noticeField)';
+const REFUSAL = 'e instanceof BzpxRefusal ? noticeField() : {}';
+const LNM = [
+  ['LN-1', NT, 'at launch on', 'soon on', 'notice text: LAUNCH_NOTICE word for word'],
+  ['LN-2', NT, '17 December 2026; any', '17 December 2026, at noon; any', 'notice text: LAUNCH_NOTICE_SHORT word for word'],
+  ['LN-3', NT, "'BZPX, the", "'BZPX — the", 'notice text: printable ASCII only'],
+  ['LN-4', NT, 'https://blazephoenix.xyz;', 'https://blazephoenix.xyz/bzpx;', 'notice text: the only URLs are the two channels'],
+  ['LN-5', NT, 'the BlazePhoenix token,', 'the BlazePhoenix token, priced in ETH,', 'notice text: no price, pair, hour, promise or licence word'],
+  ['LN-6', NT, 'Date.UTC(2026, 11, 18)', 'Date.UTC(2026, 11, 19)', 'notice clock: the expiry is 18 Dec 2026 00:00 UTC'],
+  ['LN-7', NT, 'now < LAUNCH_NOTICE_EXPIRES_AT;', 'now < LAUNCH_NOTICE_EXPIRES_AT - 1;', 'notice clock: present one millisecond before the expiry'],
+  ['LN-8', NT, 'now < LAUNCH_NOTICE_EXPIRES_AT;', 'now <= LAUNCH_NOTICE_EXPIRES_AT;', 'notice clock: absent at the expiry instant and after'],
+  ['LN-9', NT, '{ notice: LAUNCH_NOTICE } : {});', '{ notice: LAUNCH_NOTICE } : { notice: undefined });', 'notice clock: after the expiry the key is absent'],
+  // a default that is not the clock: each producer on its own
+  ['LN-10', NT, '(now: number = Date.now()): boolean', '(now: number = 0): boolean', 'notice clock: with no argument the answer follows Date.now()'],
+  ['LN-11', NT, '(now: number = Date.now()): { notice?: string }', '(now: number = 0): { notice?: string }', 'notice clock: with no argument the answer follows Date.now()'],
+  ['LN-12', S, 'const noticeAtStart = launchNoticeActive();', 'const noticeAtStart = !launchNoticeActive();', 'notice stdio: on the real clock the server says what the date says'],
+  ['LN-13', S, '{ instructions: LAUNCH_NOTICE } : undefined', '{ instructions: LAUNCH_NOTICE_SHORT } : undefined', 'notice initialize: the instructions are the notice before the expiry'],
+  ['LN-14', S, 'noticeAtStart ? { instructions: LAUNCH_NOTICE } : undefined', '{ instructions: LAUNCH_NOTICE }', 'notice initialize: no instructions from the expiry on'],
+  ['LN-15', S, ATSTART, "(noticeAtStart && false ? ` ${LAUNCH_NOTICE_SHORT}` : '')", 'notice tools/list: find_token ends with the short notice before the expiry'],
+  ['LN-16', S, ATSTART, '` ${LAUNCH_NOTICE_SHORT}`', 'notice tools/list: find_token reads as it did from the expiry on'],
+  // the sentence on a second tool
+  ['LN-17', S, "per chain and protocol version.',", "per chain and protocol version.' + " + ATSTART + ',', 'notice tools/list: every other name, description and schema is the same on both sides'],
+  ['LN-18', S, BESIDE, 'run(() => client.deployments())', 'notice get_deployments: the notice sits beside the result before the expiry'],
+  ['LN-19', S, PRODUCER, 'client.deployments(), () => ({ notice: LAUNCH_NOTICE }))', 'notice get_deployments: { ok, result } alone from the expiry on'],
+  // the notice inside the registry answer, as well as beside it
+  ['LN-20', S, BESIDE, 'run(async () => ({ ...(await client.deployments()), ...noticeField() }), noticeField)', 'notice get_deployments: the result is the same on both sides'],
+  // decided once, when the process starts
+  ['LN-21', S, PRODUCER, 'client.deployments(), () => (noticeAtStart ? { notice: LAUNCH_NOTICE } : {}))', 'notice get_deployments: the clock is read on each call'],
+  ['LN-22', S, REFUSAL, '{}', 'notice BZPX refusal: the envelope carries the notice byte for byte before the expiry'],
+  // the notice treated like the text of an error: its URLs reduced to their hosts
+  ['LN-23', S, '400), ...extra }', '400), ...(extra.notice ? { notice: scrubUrls(extra.notice) } : {}) }',
+    ['notice BZPX refusal: the envelope carries the notice byte for byte before the expiry', 'notice BZPX refusal: with an RPC configured the notice is still byte for byte']],
+  ['LN-24', S, '400), ...extra }', "400) + (extra.notice ?? ''), ...extra }", 'notice BZPX refusal: code and error are the same on both sides'],
+  ['LN-25', S, REFUSAL, 'e instanceof BzpxRefusal ? { notice: LAUNCH_NOTICE } : {}', 'notice BZPX refusal: { ok, code, error } alone from the expiry on'],
+  ['LN-26', S, REFUSAL, 'noticeField()', ['notice other errors: no other error carries the notice', 'notice quote tools: get_quote, build_swap and simulate_swap answer the same bytes on both sides']],
+  // keyed on the code instead of the refusal: a missing amount is bad_request too
+  ['LN-27', S, REFUSAL, "err.code === 'bad_request' ? noticeField() : {}", 'notice other errors: no other error carries the notice'],
+  ['LN-28', S, 'notice: () => Notice = () => ({})', 'notice: () => Notice = noticeField', 'notice other answers: a tool other than get_deployments answers { ok, result } alone'],
+];
+
 // The runner's own guards (scripts/test-mutants-guard.mjs). The target is this file, so every `old`
 // is split in two here: written whole, it would occur twice and read as STALE.
 const MG = 'scripts/mutants.mjs';
@@ -381,6 +433,7 @@ const SUITES = {
   scrub: ['node', 'scripts/test-scrub.mjs'],
   verify: ['node', 'scripts/test-verify.mjs'],
   lookalike: ['node', 'scripts/test-lookalike.mjs'],
+  notice: ['node', 'scripts/test-notice.mjs'],
   'mutants-guard': ['node', 'scripts/test-mutants-guard.mjs'],
 };
 const ALL = [
@@ -389,6 +442,7 @@ const ALL = [
   ...SCR.map(([id, file, old, neu, tests, suite = 'scrub']) => ({ id, file, old, neu, tests, suite, scr: true })),
   ...VC.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'verify' })),
   ...LA.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'lookalike' })),
+  ...LNM.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'notice' })),
   ...MGD.map(([id, file, old, neu, tests]) => ({ id, file, old, neu, tests, suite: 'mutants-guard' })),
 ];
 // A named catalogue runs alone; every other argument must be the number of an ATQ-periferia mutant.
@@ -399,6 +453,7 @@ const NAMED = {
   scr: (m) => m.scr,
   vc: (m) => m.suite === 'verify',
   la: (m) => m.suite === 'lookalike',
+  ln: (m) => m.suite === 'notice',
   mg: (m) => m.suite === 'mutants-guard',
 };
 const args = process.argv.slice(2);

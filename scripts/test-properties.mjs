@@ -13,8 +13,8 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { encodeAbiParameters, encodeFunctionResult, decodeFunctionData, getAddress, keccak256, toHex } from 'viem';
-import { QUOTER_ABI } from '@blazephoenix/sdk';
+import { encodeAbiParameters, encodeFunctionData, encodeFunctionResult, decodeFunctionData, getAddress, keccak256, toHex } from 'viem';
+import { QUOTER_ABI, ROUTER_ABI } from '@blazephoenix/sdk';
 import { xrayStart } from '@blazephoenix/sdk/xray';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -318,7 +318,7 @@ const TEXTS = [
 ];
 const tokenAddr = (i) => `0x00000000000000000000000000000000000a11${i.toString(16).padStart(2, '0')}`;
 const DECIMALS = { [tokenAddr(0x40)]: 0, [tokenAddr(0x41)]: 6, [tokenAddr(0x42)]: 18, [tokenAddr(0x43)]: 30 };
-const startNode = async (chainIdHex) => {
+const startNode = async (chainIdHex, rpcEnv = 'BLAZEPHOENIX_RPC_BASE') => {
   // block, impact, canExecute: the state the node reports; exactRoute rewrites only what
   // previewPlanExact answers; tags logs the block tag of every Quoter read.
   const state = { fault: undefined, scope: 'all', url: '', revert: undefined,
@@ -326,7 +326,7 @@ const startNode = async (chainIdHex) => {
   const answer = (m, params) => {
     if (m === 'eth_chainId') return chainIdHex;
     if (m === 'eth_blockNumber') {
-      if (state.blockFault) throw new Error(`limit exceeded at ${state.url}`);
+      if (state.blockFault) throw new Error(typeof state.blockFault === 'string' ? state.blockFault : `limit exceeded at ${state.url}`);
       return state.block;
     }
     if (m === 'eth_call') {
@@ -383,7 +383,7 @@ const startNode = async (chainIdHex) => {
   await new Promise((r) => node.listen(0, '127.0.0.1', r));
   state.url = `http://127.0.0.1:${node.address().port}/v2/${KEY}`;
   const mcp = new Client({ name: 'bp-mcp-properties', version: '0.0.0' });
-  await mcp.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { PATH: process.env.PATH ?? '', BLAZEPHOENIX_RPC_BASE: state.url } }));
+  await mcp.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { PATH: process.env.PATH ?? '', [rpcEnv]: state.url } }));
   const call = async (name, args) => {
     const r = await mcp.callTool({ name, arguments: args });
     const text = r.content[0].text;
@@ -431,12 +431,14 @@ console.log('over stdio: the zero address never receives nor sends a swap');
   // The Router does not refuse recipient 0x0 (tokenOut sent there is burned); the API refuses it
   // (bad_recipient), so the server refuses it at its own boundary. 0x…01 is the first address past it.
   // Red at eebf308 (all three refusals: the zero address was built and simulated).
+  // Matched by the server's own message: the SDK (1.10.0) also refuses a zero recipient, in other
+  // words, so a check on any 'zero address' text would stay green with the server's guard removed.
   const ZERO = `0x${'0'.repeat(40)}`;
   const ONE = `0x${'0'.repeat(39)}1`;
   const refusal = async (name, args) => {
     let text;
     try { const r = await live.call(name, args); text = r.isError ? r.text : undefined; } catch (e) { text = String(e?.message ?? e); }
-    return text !== undefined && /zero address/.test(text) ? undefined : (text ?? 'accepted');
+    return text !== undefined && /the zero address cannot receive or send a swap/.test(text) ? undefined : (text ?? 'accepted');
   };
   const swap = { chain: 'base', tokenIn: WETH, tokenOut: USDC, amountIn: '1000000000000000000' };
   const rcpt = await refusal('build_swap', { ...swap, recipient: ZERO });
@@ -449,6 +451,39 @@ console.log('over stdio: the zero address never receives nor sends a swap');
   const one = await live.call('build_swap', { ...swap, recipient: ONE, from: ONE });
   check('recipient: 0x…01 as recipient and from is built (the boundary is the zero address only)',
     !one.isError && one.body?.ok === true, one.text.slice(0, 200));
+}
+
+console.log('over stdio: the Base Builder Code suffix on build_swap calldata');
+{
+  // ERC-8021 attribution, written here by hand: the code "bc_rr7fua1b" (11 bytes of ASCII), its
+  // length 0x0b, schema 0x00, then the marker 0x8021 eight times. SDK 1.10.0 appends it to the swap
+  // calldata on Base (chain 8453) only; the Router ignores bytes past the ABI encoding.
+  const SUFFIX = `${Buffer.from('bc_rr7fua1b', 'ascii').toString('hex')}0b00${'8021'.repeat(8)}`;
+  // What the bytes carry past the canonical encoding of the call they decode to: the oracle is
+  // viem's decoder and encoder, not the SDK that appended the suffix.
+  const trailing = (data) => {
+    const d = decodeFunctionData({ abi: ROUTER_ABI, data });
+    const canonical = encodeFunctionData({ abi: ROUTER_ABI, functionName: d.functionName, args: d.args });
+    return data.startsWith(canonical) ? data.slice(canonical.length) : `not a prefix: ${canonical.slice(0, 40)}`;
+  };
+  const swapOn = (chain) => ({ chain, tokenIn: WETH, tokenOut: USDC, amountIn: '1000000000000000000', recipient: ME });
+  const tail = async (node, chain) => {
+    const r = await node.call('build_swap', swapOn(chain));
+    const data = r.body?.result?.tx?.data;
+    if (r.isError || r.body?.ok !== true || typeof data !== 'string' || data.length < 10) return { bad: r.text.slice(0, 160) };
+    try { return { tail: trailing(data) }; } catch (e) { return { bad: `undecodable: ${e?.message ?? e}` }; }
+  };
+  const base = await tail(live, 'base');
+  check('attribution: build_swap on Base ends with the Builder Code suffix, exactly once, right after the canonical swap bytes',
+    base.tail === SUFFIX && SUFFIX.length === 58, JSON.stringify(base));
+  const others = [];
+  for (const [chain, id, env] of [['eth', '0x1', 'ETHEREUM'], ['optimism', '0xa', 'OPTIMISM'], ['arbitrum', '0xa4b1', 'ARBITRUM'], ['robinhood', '0x1237', 'ROBINHOOD']]) {
+    const node = await startNode(id, `BLAZEPHOENIX_RPC_${env}`);
+    others.push([chain, await tail(node, chain)]);
+    await node.close();
+  }
+  check('attribution: build_swap on Ethereum, Optimism, Arbitrum and Robinhood carries no suffix, the canonical swap bytes alone',
+    others.length === 4 && others.every(([, x]) => x.tail === ''), JSON.stringify(others));
 }
 
 console.log('over stdio: a revert text chosen by a token, in the error envelope');
@@ -634,6 +669,21 @@ const dead = await startNode('0x2105');
   const r = await dead.call('get_quote', exactReq('1500000000000000000'));
   check('exact quote: a node that fails eth_blockNumber is an rpc_error that says so, without the RPC key',
     r.isError && r.body?.code === 'rpc_error' && /eth_blockNumber/.test(r.body?.error ?? '') && !r.text.includes(KEY), r.text.slice(0, 240));
+  // The SDK (1.10.0) takes the configured key out of the node text it wraps, so the forms above no
+  // longer reach the server's own wall. The block number of the exact quote is read on the node
+  // client directly: its error text is the node's, unwrapped, and only the server's redact stands
+  // between the key and the agent. No URL in these texts, so scrubUrls alone does not remove it.
+  const BARE = [`invalid api key ${KEY}`, `INVALID KEY ${KEY.toUpperCase()}`, `getaddrinfo ENOTFOUND ${KEY}.rpc.invalid`];
+  let bnLeak;
+  for (const t of BARE) {
+    dead.state.blockFault = t;
+    const q = await dead.call('get_quote', exactReq('1500000000000000000'));
+    if (bnLeak) continue;
+    if (!q.isError || q.body?.code !== 'rpc_error') bnLeak = `${t}: not the rpc_error envelope: ${q.text.slice(0, 160)}`;
+    else if (q.text.replace(/\s/g, '').toLowerCase().includes(KEY.toLowerCase())) bnLeak = `${t}: the key reaches the agent: ${JSON.stringify(q.body?.error)}`;
+  }
+  dead.state.blockFault = true;
+  check(`secret: the configured RPC key never reaches the agent from a node text the SDK does not wrap (eth_blockNumber of the exact quote, ${BARE.length} forms)`, !bnLeak, bnLeak);
 }
 await dead.close();
 
