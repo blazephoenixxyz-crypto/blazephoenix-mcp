@@ -103,5 +103,38 @@ console.log('the header the client sends (MCP-local, viem on a loopback node)');
   node.close();
 }
 
+// Authorization values and Basic tokens, shared with the SDK and the Hermes plugin: scripts/fixtures/auth-vectors.json
+// holds the same bytes as the SDK's test/fixtures/auth-vectors.json and the plugin's tests/fixtures/auth-vectors.json
+// (same sha256 pinned in each). Red on f3416e9 except the four controls and a cut piece glued before Basic: one quoted auth-param, spaces around '=',
+// a list then a bare token, JSON-escaped quotes, punctuation after a Basic token, a cut piece that took the header
+// name or split a token. The header pass runs twice: a cut piece glued before Basic, or a Basic token ending where
+// the next begins, leaves its boundary only in the joined text. Mutants: SCR-59..SCR-66, SCR-68..SCR-71.
+console.log('auth vectors (shared with the SDK and the Hermes plugin)');
+{
+  const raw = readFileSync(join(here, 'fixtures', 'auth-vectors.json'));
+  const A = JSON.parse(raw.toString('utf8'));
+  check('auth: the fixture bytes are the SDK\'s and the Hermes plugin\'s (sha256)',
+    createHash('sha256').update(raw).digest('hex') === '9a24632f55d0d37b985fea76b2d949d6264f02369cc6a4dc74a8ff1c51713f0f');
+  check('auth: the fixture holds 24 cases and the mark', A.cases.length === 24 && A.mark === MARK, `${A.cases.length}`);
+  for (const c of A.cases) {
+    const got = redact(c.text, c.secrets);
+    check(`auth: ${c.name}`, got === c.expect, `${JSON.stringify(c.text)} -> ${JSON.stringify(got)}, expected ${JSON.stringify(c.expect)}`);
+  }
+}
+
+// A 150,000-character password: a spread of its bytes into String.fromCharCode threw RangeError. Red on
+// f3416e9 (RangeError). Mutant: SCR-67 (utf8 back to the spread).
+console.log('a long credential');
+{
+  const pw = 'p'.repeat(150_000);
+  let got;
+  try {
+    got = redact(`node said ${pw} end`, [`https://user9:${pw}@rpc.example.org/`]);
+  } catch (e) {
+    got = `threw ${e.name}`;
+  }
+  check('long: a 150,000-character password is taken out', got === 'node said [redacted] end', String(got).slice(0, 80));
+}
+
 console.log(failed === 0 ? `\nscrub: ${passed} passed, 0 failed` : `\nscrub: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

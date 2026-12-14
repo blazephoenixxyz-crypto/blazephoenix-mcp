@@ -297,14 +297,21 @@ function alone(st: Cutting, k: string, escapes: boolean, spans: Span[]): void {
 
 /** text with what both paths take out replaced by MARK: each path runs cut on its longs and alone on each
  *  of its shorts, on the whole text, and gives the source spans it cut; spans that overlap are joined (one
- *  MARK), spans that only touch are not. So reading escapes never loses a literal match. */
-function hide(text: string, keys: Keys): string {
-  const spans: Span[] = [];
+ *  MARK), spans that only touch are not. So reading escapes never loses a literal match. found: source
+ *  spans found before, taken out as well (join). */
+function hide(text: string, keys: Keys, found: Span[] = []): string {
+  const spans: Span[] = [...found];
   for (const [escapes, longs, shorts] of keys) {
     const st: Cutting = { text, lo: null, hi: null };
     cut(st, longs, escapes, spans);
     for (const k of shorts) alone(st, k, escapes, spans);
   }
+  return join(text, spans);
+}
+
+/** text with every span replaced by MARK; spans that overlap are joined (one MARK), spans that only touch
+ *  are not. */
+function join(text: string, spans: Span[]): string {
   spans.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   let out = '';
   let last = 0;
@@ -331,8 +338,14 @@ function hide(text: string, keys: Keys): string {
 // ---- Basic credentials: every byte sequence a client may encode, and the header whatever it holds ----
 // A byte string holds one byte per character (0-255), as btoa and atob read and write it.
 
-/** The UTF-8 bytes of s. */
-const utf8 = (s: string): string => String.fromCharCode(...new TextEncoder().encode(s));
+/** The UTF-8 bytes of s, one character at a time: a spread of every byte would throw RangeError on a
+ *  long credential. */
+const utf8 = (s: string): string => {
+  let out = '';
+  for (const b of new TextEncoder().encode(s)) out += String.fromCharCode(b);
+  return out;
+};
+
 /** The bytes of s written one per character (latin-1, what btoa and HTTP clients send), or null when a
  *  character is above U+00FF and has no such form. */
 const latin1 = (s: string): string | null => (/^[\x00-\xff]*$/.test(s) ? s : null);
@@ -361,25 +374,38 @@ function unbase64(t: string): string | null {
 /** What a Basic credential of the configured URLs is: the bytes of user:password, and of each user. */
 type Known = { creds: Set<string>; users: string[] };
 
-/** The value of an Authorization header (any header name ending in it): an auth-param list
- *  (Digest and the like), or one token. Explicit ASCII classes only, so the plugin's regex is this one. */
+/** The value of an Authorization header (any header name ending in it): a list of one or more auth-params
+ *  (Digest and the like) and what follows it up to the next gap, or one token. An auth-param: a name, '='
+ *  (spaces before it, or after it when a quote follows: a padded base64 token then a word is no
+ *  parameter), then a quoted value (quoted pairs read), the same quoted value as JSON
+ *  writes it (\"...\"), or a token. Explicit ASCII classes only, so the plugin's regex is this one;
+ *  no two ways to match the same text, so no backtracking blow-up. */
 const C = String.raw`(?:[^ \t\r\n"'<>\\]|\\[^ \t\r\n"'<>\\])+`;
-const P = String.raw`[A-Za-z0-9!#$%&*+.^_\x60|~-]+=(?:"[^"\r\n]*"|[^ \t\r\n",]*)`;
-const AUTH = new RegExp(String.raw`(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]*authorization\\?["']?[ \t]*[:=][ \t]*\\?["']?)([A-Za-z][A-Za-z0-9!#$%&*+.^_\x60|~-]*[ \t]+(?=[^ \t\r\n]))?(${P}(?:[ \t]*,[ \t]*${P})+|${C})`, 'gi');
-/** A Basic token anywhere: the word basic, then a token that reads as base64 of bytes holding ':'. */
-const BASIC = new RegExp(String.raw`(^|[^A-Za-z0-9_-])(basic[ \t]+)(${C})`, 'gi');
+const P = String.raw`[A-Za-z0-9!#$%&*+.^_\x60|~-]+(?:[ \t]+=[ \t]*|=(?:[ \t]+(?=\\?"))?)(?:"(?:[^"\\\r\n]|\\[^\r\n])*"|\\"(?:[^"\\\r\n]|\\[^"\r\n])*\\"|[^ \t\r\n",]*)`;
+const AUTH = new RegExp(String.raw`(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]*authorization\\?["']?[ \t]*[:=][ \t]*\\?["']?)([A-Za-z][A-Za-z0-9!#$%&*+.^_\x60|~-]*[ \t]+(?=[^ \t\r\n=]))?(${P}(?:[ \t]*,[ \t]*${P})*(?:${C})?|${C})`, 'gi');
+/** A Basic token anywhere: the word basic, then a base64 or base64url token (punctuation after it is not
+ *  part of it) that reads as bytes holding ':'. */
+const BASIC = /(^|[^A-Za-z0-9_-])(basic[ \t]+)([A-Za-z0-9+/_-]+=*)/gi;
 /** A run that may be base64 or base64url. */
 const RUN = /[A-Za-z0-9+/_-]+={0,2}/g;
 
 /** text with every Authorization value, every Basic token and every base64 run that reads as a known
  *  credential (or as a known user, ':' and anything) replaced by MARK; scheme and header name are kept. */
 function basic(text: string, known: Known): string {
-  text = text.replace(AUTH, (_m, pre: string, name: string, scheme: string | undefined) => `${pre}${name}${scheme ?? ''}${MARK}`);
-  text = text.replace(BASIC, (m, pre: string, word: string, tok: string) => (unbase64(tok)?.includes(':') ? `${pre}${word}${MARK}` : m));
-  return text.replace(RUN, (m) => {
-    const b = unbase64(m);
-    return b !== null && (known.creds.has(b) || known.users.some((u) => b.startsWith(`${u}:`))) ? MARK : m;
-  });
+  return join(text, basicSpans(text, known));
+}
+
+/** The spans basic replaces: the value of every Authorization match, every Basic token, every run. */
+function basicSpans(text: string, known: Known): Span[] {
+  const spans: Span[] = [];
+  const end = (m: RegExpMatchArray): Span => [m.index! + m[0].length - m.at(-1)!.length, m.index! + m[0].length];
+  for (const m of text.matchAll(AUTH)) spans.push(end(m));
+  for (const m of text.matchAll(BASIC)) if (unbase64(m[3]!)?.includes(':')) spans.push(end(m));
+  for (const m of text.matchAll(RUN)) {
+    const b = unbase64(m[0]);
+    if (b !== null && (known.creds.has(b) || known.users.some((u) => b.startsWith(`${u}:`)))) spans.push(end(m));
+  }
+  return spans;
 }
 
 /** Text with every piece of every URL in secrets taken out, in every written form (FORMS, and base64
@@ -420,9 +446,11 @@ export function redact(text: string, secrets: readonly string[]): string | null 
       for (const s of segs) if (cps(sk(s, e)) > 0 && cps(sk(s, e)) < SHORT) shorts[n]!.add(s);
     }
   }
+  // the Authorization values, Basic tokens and runs are found in the text as given (a cut piece can neither
+  // take a header name away nor split a token) and taken out with the pieces; then basic once more
   return basic(hide(text, PATHS.map((e, n): Keys[number] => [e, order(longs[n]!), [...shorts[n]!]
     .sort((a, b) => cps(sk(b, e)) - cps(sk(a, e)) || cmp(sk(a, e), sk(b, e)) || cmp(a, b))
-    .map((s) => sk(s, e))])), known);
+    .map((s) => sk(s, e))]), basicSpans(text, known)), known);
 }
 
 /** The skeletons seal() looks for, for each path: every configured URL whole, without its scheme, and host
