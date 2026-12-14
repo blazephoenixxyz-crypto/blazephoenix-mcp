@@ -13,8 +13,8 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { encodeAbiParameters, encodeFunctionResult, decodeFunctionData, getAddress, keccak256, toHex } from 'viem';
-import { QUOTER_ABI } from '@blazephoenix/sdk';
+import { encodeAbiParameters, encodeFunctionData, encodeFunctionResult, decodeFunctionData, getAddress, keccak256, toHex } from 'viem';
+import { QUOTER_ABI, ROUTER_ABI } from '@blazephoenix/sdk';
 import { xrayStart } from '@blazephoenix/sdk/xray';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -318,7 +318,7 @@ const TEXTS = [
 ];
 const tokenAddr = (i) => `0x00000000000000000000000000000000000a11${i.toString(16).padStart(2, '0')}`;
 const DECIMALS = { [tokenAddr(0x40)]: 0, [tokenAddr(0x41)]: 6, [tokenAddr(0x42)]: 18, [tokenAddr(0x43)]: 30 };
-const startNode = async (chainIdHex) => {
+const startNode = async (chainIdHex, rpcEnv = 'BLAZEPHOENIX_RPC_BASE') => {
   // block, impact, canExecute: the state the node reports; exactRoute rewrites only what
   // previewPlanExact answers; tags logs the block tag of every Quoter read.
   const state = { fault: undefined, scope: 'all', url: '', revert: undefined,
@@ -383,7 +383,7 @@ const startNode = async (chainIdHex) => {
   await new Promise((r) => node.listen(0, '127.0.0.1', r));
   state.url = `http://127.0.0.1:${node.address().port}/v2/${KEY}`;
   const mcp = new Client({ name: 'bp-mcp-properties', version: '0.0.0' });
-  await mcp.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { PATH: process.env.PATH ?? '', BLAZEPHOENIX_RPC_BASE: state.url } }));
+  await mcp.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { PATH: process.env.PATH ?? '', [rpcEnv]: state.url } }));
   const call = async (name, args) => {
     const r = await mcp.callTool({ name, arguments: args });
     const text = r.content[0].text;
@@ -451,6 +451,39 @@ console.log('over stdio: the zero address never receives nor sends a swap');
   const one = await live.call('build_swap', { ...swap, recipient: ONE, from: ONE });
   check('recipient: 0x…01 as recipient and from is built (the boundary is the zero address only)',
     !one.isError && one.body?.ok === true, one.text.slice(0, 200));
+}
+
+console.log('over stdio: the Base Builder Code suffix on build_swap calldata');
+{
+  // ERC-8021 attribution, written here by hand: the code "bc_rr7fua1b" (11 bytes of ASCII), its
+  // length 0x0b, schema 0x00, then the marker 0x8021 eight times. SDK 1.10.0 appends it to the swap
+  // calldata on Base (chain 8453) only; the Router ignores bytes past the ABI encoding.
+  const SUFFIX = `${Buffer.from('bc_rr7fua1b', 'ascii').toString('hex')}0b00${'8021'.repeat(8)}`;
+  // What the bytes carry past the canonical encoding of the call they decode to: the oracle is
+  // viem's decoder and encoder, not the SDK that appended the suffix.
+  const trailing = (data) => {
+    const d = decodeFunctionData({ abi: ROUTER_ABI, data });
+    const canonical = encodeFunctionData({ abi: ROUTER_ABI, functionName: d.functionName, args: d.args });
+    return data.startsWith(canonical) ? data.slice(canonical.length) : `not a prefix: ${canonical.slice(0, 40)}`;
+  };
+  const swapOn = (chain) => ({ chain, tokenIn: WETH, tokenOut: USDC, amountIn: '1000000000000000000', recipient: ME });
+  const tail = async (node, chain) => {
+    const r = await node.call('build_swap', swapOn(chain));
+    const data = r.body?.result?.tx?.data;
+    if (r.isError || r.body?.ok !== true || typeof data !== 'string' || data.length < 10) return { bad: r.text.slice(0, 160) };
+    try { return { tail: trailing(data) }; } catch (e) { return { bad: `undecodable: ${e?.message ?? e}` }; }
+  };
+  const base = await tail(live, 'base');
+  check('attribution: build_swap on Base ends with the Builder Code suffix, exactly once, right after the canonical swap bytes',
+    base.tail === SUFFIX && SUFFIX.length === 58, JSON.stringify(base));
+  const others = [];
+  for (const [chain, id, env] of [['eth', '0x1', 'ETHEREUM'], ['optimism', '0xa', 'OPTIMISM'], ['arbitrum', '0xa4b1', 'ARBITRUM'], ['robinhood', '0x1237', 'ROBINHOOD']]) {
+    const node = await startNode(id, `BLAZEPHOENIX_RPC_${env}`);
+    others.push([chain, await tail(node, chain)]);
+    await node.close();
+  }
+  check('attribution: build_swap on Ethereum, Optimism, Arbitrum and Robinhood carries no suffix, the canonical swap bytes alone',
+    others.length === 4 && others.every(([, x]) => x.tail === ''), JSON.stringify(others));
 }
 
 console.log('over stdio: a revert text chosen by a token, in the error envelope');

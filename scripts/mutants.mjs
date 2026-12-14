@@ -155,7 +155,13 @@ const M = [
   // 70: the actors are not passed, so the SDK derives them from the input again.
   ['src/xray.ts', 'maxTaxBps: a.maxTaxBps, ...actors() });', 'maxTaxBps: a.maxTaxBps });', 'xray actors: every call of the same input draws fresh X and Y'],
   // 71: the fixed actors are honoured without NODE_ENV=test.
-  ['src/xray.ts', "if (env.NODE_ENV === 'test' && fixed.length === 2", 'if (fixed.length === 2', 'xray actors: BLAZEPHOENIX_XRAY_TEST_ACTORS is ignored without NODE_ENV=test'],
+  ['src/xray.ts', "if (env.NODE_ENV === 'test' && fixed.length === 2", 'if (fixed.length === 2', 'xray actors: BLAZEPHOENIX_XRAY_TEST_ACTORS is ignored without NODE_ENV=test'],  // build_swap calldata and the Base Builder Code (scripts/test-properties.mjs, attribution).
+  // 72: the client built without attribution, so Base calldata loses the suffix.
+  [S, 'new BlazePhoenix({ rpc, version: pin })', 'new BlazePhoenix({ rpc, version: pin, attribution: false })', 'attribution: build_swap on Base ends with the Builder Code suffix'],
+  // 73: the suffix appended on every chain other than Base as well.
+  [S, 'return client.buildSwap(asSwap(a));',
+    "return client.buildSwap(asSwap(a)).then((p) => (p.tx.chainId === 8453 ? p : { ...p, tx: { ...p.tx, data: `${p.tx.data}62635f72723766756131620b0080218021802180218021802180218021` as Hex } }));",
+    'attribution: build_swap on Ethereum, Optimism, Arbitrum and Robinhood carries no suffix'],
 ];
 
 
