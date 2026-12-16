@@ -199,7 +199,7 @@ const TPM = [
   ['TPM-27', P, "].filter(Boolean).join(' · ')", "].filter(Boolean).join(' | ')", 'tp golden Proof of Stock: headlines'],
   ['TPM-28', S, "annotations: { ...readOnly, title: 'Third-party signals on a token' }", "annotations: { title: 'Third-party signals on a token' }", 'tp stdio tools: third_party_signals is listed'],
   ['TPM-30', P, "f(url, { signal: ctl.signal, headers: { 'user-agent': USER_AGENT }, redirect: 'error' })", "f(url, { signal: ctl.signal, redirect: 'error' } as never)", ['tp golden request: the init', 'tp stdio privacy: one request']],
-  ['TPM-31', P, "USER_AGENT = 'BlazePhoenix/1.6.1 (mcp)'", "USER_AGENT = 'BlazePhoenix/1.6.0 (mcp)'", ['tp user-agent: names BlazePhoenix', 'tp golden request: the init', 'tp stdio privacy: one request']],
+  ['TPM-31', P, "USER_AGENT = 'BlazePhoenix/1.6.2 (mcp)'", "USER_AGENT = 'BlazePhoenix/1.6.1 (mcp)'", ['tp user-agent: names BlazePhoenix', 'tp golden request: the init', 'tp stdio privacy: one request']],
   ['TPM-32', P, "headers: { 'user-agent': USER_AGENT }, redirect: 'error' })", "headers: { 'user-agent': USER_AGENT } } as never)", ['tp redirect: a provider that answers 3xx', 'tp golden request: the init', 'tp stdio privacy: one request']],
   ['TPM-33', P, 'if (b.chain !== c.chain || ', 'if (', 'tp identity chain: a listed answer'],
   ['TPM-34', P, " || typeof b.address !== 'string' || b.address.toLowerCase() !== input.address.toLowerCase()) return unavailable;", ') return unavailable;', 'tp identity address: a listed answer'],
@@ -431,6 +431,9 @@ const LNM = [
   // keyed on the code instead of the refusal: a missing amount is bad_request too
   ['LN-27', S, REFUSAL, "err.code === 'bad_request' ? noticeField() : {}", 'notice other errors: no other error carries the notice'],
   ['LN-28', S, 'notice: () => Notice = () => ({})', 'notice: () => Notice = noticeField', 'notice other answers: a tool other than get_deployments answers { ok, result } alone'],
+  // find_token asks no index for BZPX, and the ticker is judged on visible token text
+  ['LN-29', S, '      refuseBzpx({ query: a.query });\n', '', 'notice BZPX refusal: the envelope carries the notice byte for byte before the expiry'],
+  ['LN-30', S, "tokenText(ref).toUpperCase() === 'BZPX'", "ref.trim().toUpperCase() === 'BZPX'", 'notice BZPX refusal: the envelope carries the notice byte for byte before the expiry'],
 ];
 
 // The runner's own guards (scripts/test-mutants-guard.mjs). The target is this file, so every `old`

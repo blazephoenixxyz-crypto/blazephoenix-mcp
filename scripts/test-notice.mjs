@@ -170,6 +170,9 @@ try {
     ['get_token_info', { chain: 'base', token: 'BZPX' }],
     ['build_swap', { tokenIn: 'ETH', tokenOut: ' bzpx ', amount: '1', chain: 'base', recipient }],
     ['simulate_swap', { tokenIn: 'ETH', tokenOut: 'Bzpx', amount: '1', chain: 'base', recipient, from: recipient }],
+    ['find_token', { chain: 'base', query: 'BZPX', sources: 'centralized' }],
+    ['find_token', { chain: 'base', query: 'BZPX\u200b' }],
+    ['get_quote', { tokenIn: '\u2060bzpx', tokenOut: 'USDC', amount: '1', chain: 'base' }],
   ];
   const refusals = async (s) => Promise.all(REFUSED.map(([name, args]) => s.call(name, args)));
   const refB = await refusals(B);
