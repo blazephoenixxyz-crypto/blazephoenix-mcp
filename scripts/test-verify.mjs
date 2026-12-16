@@ -21,7 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const server = join(here, '..', 'dist', 'server.js');
 const FIXTURE = join(here, 'fixtures', 'verify-vectors.json');
 const FIXTURE_SHA256 = '6f09783c14c82dc5596428a44f9571fd2feabfb9905075bcb6c316efac9c06dd';
-const mod = await import(join(here, '..', 'dist', 'verify.js')).catch(() => undefined);
+const mod = await import(pathToFileURL(join(here, '..', 'dist', 'verify.js')).href).catch(() => undefined);
 
 let passed = 0;
 let failed = 0;

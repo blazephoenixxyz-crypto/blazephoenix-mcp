@@ -7,7 +7,7 @@
 // mutant in scripts/mutants.mjs that must turn it red.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -19,7 +19,7 @@ import { xrayStart } from '@blazephoenix/sdk/xray';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const server = join(here, '..', 'dist', 'server.js');
-const { scrubUrls, stringify, tokenText } = await import(join(here, '..', 'dist', 'text.js'));
+const { scrubUrls, stringify, tokenText } = await import(pathToFileURL(join(here, '..', 'dist', 'text.js')).href);
 
 let passed = 0;
 let failed = 0;
@@ -727,7 +727,7 @@ console.log('xray_token: who runs the X-Ray');
   };
   const sdkSeen = (reqs) => reqs.some((q) => { const s = JSON.stringify(q).toLowerCase(); return s.includes(SDK.X.slice(2).toLowerCase()) || s.includes(SDK.Y.slice(2).toLowerCase()); });
   let mod = {};
-  try { mod = await import(join(here, '..', 'dist', 'xray.js')); } catch (e) { mod = { error: e }; }
+  try { mod = await import(pathToFileURL(join(here, '..', 'dist', 'xray.js')).href); } catch (e) { mod = { error: e }; }
   const pure = async (actors) => {
     const lookup = replay();
     const reqs = [];

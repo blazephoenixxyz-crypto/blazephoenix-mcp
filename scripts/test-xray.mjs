@@ -19,11 +19,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { xrayToken, shownVerdict, replyOf, transportOver } = await import(join(here, '..', 'dist', 'xray.js'));
+const { xrayToken, shownVerdict, replyOf, transportOver } = await import(pathToFileURL(join(here, '..', 'dist', 'xray.js')).href);
 
 let passed = 0;
 let failed = 0;

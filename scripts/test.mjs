@@ -4,7 +4,7 @@
 // exposes a signing tool.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
 
@@ -106,7 +106,7 @@ check('an unknown key (minOut) is rejected by name, before any work',
   unknownText.includes('minOut') && !unknownText.includes('rpc_required'), unknownText.slice(0, 200));
 
 console.log('text that reaches the agent');
-const { scrubUrls, tokenText } = await import(join(here, '..', 'dist', 'text.js'));
+const { scrubUrls, tokenText } = await import(pathToFileURL(join(here, '..', 'dist', 'text.js')).href);
 check('scrubUrls reduces a URL inside a sentence to its host',
   scrubUrls('Status: 401\nURL: http://127.0.0.1:46071/v2/sk-SECRET\nRequest body: {}') === 'Status: 401\nURL: http://127.0.0.1:46071/…\nRequest body: {}');
 check('tokenText removes line breaks and control characters',

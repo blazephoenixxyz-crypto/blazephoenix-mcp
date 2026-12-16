@@ -2,14 +2,14 @@
 // plugin: scripts/fixtures/scrub-vectors.json holds the same bytes as the plugin's
 // tests/fixtures/scrub-vectors.json. The oracle is the fixture, not the code under test.
 // Every check is paired with a mutant in scripts/mutants.mjs (SCR-*) that must turn it red.
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { redact, seal, sealer, rpcSecrets, SHORT, MARK } = await import(join(here, '..', 'dist', 'redact.js'));
-const { stringify } = await import(join(here, '..', 'dist', 'text.js'));
+const { redact, seal, sealer, rpcSecrets, SHORT, MARK } = await import(pathToFileURL(join(here, '..', 'dist', 'redact.js')).href);
+const { stringify } = await import(pathToFileURL(join(here, '..', 'dist', 'text.js')).href);
 const RAW = readFileSync(join(here, 'fixtures', 'scrub-vectors.json'));
 const V = JSON.parse(RAW.toString('utf8'));
 // The same sha256 is pinned in the Hermes plugin (tests/test_offline.py): a case added on one side only turns both red.
