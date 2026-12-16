@@ -15,7 +15,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -40,7 +40,7 @@ const keys = (o) => Object.keys(o ?? {}).join(',');
 // ---------------------------------------------------------------------------------------------
 // The text and the clock, on the built module.
 // ---------------------------------------------------------------------------------------------
-const N = await import(join(here, '..', 'dist', 'notice.js')).catch(() => ({}));
+const N = await import(pathToFileURL(join(here, '..', 'dist', 'notice.js')).href).catch(() => ({}));
 
 check('notice text: LAUNCH_NOTICE word for word', N.LAUNCH_NOTICE === TEXT, N.LAUNCH_NOTICE);
 check('notice text: LAUNCH_NOTICE_SHORT word for word', N.LAUNCH_NOTICE_SHORT === SHORT, N.LAUNCH_NOTICE_SHORT);

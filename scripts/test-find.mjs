@@ -9,11 +9,11 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { findTokenTool, present, NO_CHOICE, CENTRALIZED } = await import(join(here, '..', 'dist', 'find.js'));
-const { stringify } = await import(join(here, '..', 'dist', 'text.js'));
+const { findTokenTool, present, NO_CHOICE, CENTRALIZED } = await import(pathToFileURL(join(here, '..', 'dist', 'find.js')).href);
+const { stringify } = await import(pathToFileURL(join(here, '..', 'dist', 'text.js')).href);
 const { WARNINGS } = await import('@blazephoenix/sdk/find');
 
 let passed = 0;
