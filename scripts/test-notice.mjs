@@ -1,5 +1,5 @@
 // The BZPX launch notice (src/notice.ts): where it is said, that it is the one text, and that it
-// stops by itself at 18 Dec 2026 00:00 UTC.
+// stops by itself at 19 Dec 2026 00:00 UTC.
 //
 // Red first: on 70f65f7 there is no dist/notice.js, the server sends no instructions and no answer
 // has a `notice` key, so every check below that expects the notice is red there.
@@ -9,7 +9,7 @@
 // scripts/fixtures/notice-clock.cjs preloaded (network off; the clock read from a file the test
 // rewrites), so both sides of the expiry are measured on any day, before and after it. One server
 // runs on the real clock with no clock file. Every check is paired with an LN-n mutant in
-// scripts/mutants.mjs. After 18 Dec 2026 this file goes with src/notice.ts.
+// scripts/mutants.mjs. After 19 Dec 2026 this file goes with src/notice.ts.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,12 +22,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const server = join(here, '..', 'dist', 'server.js');
 const PRELOAD = join(here, 'fixtures', 'notice-clock.cjs');
 
-const TEXT = 'BZPX, the BlazePhoenix token, launches on the BaseStonk launchpad on Base on 17 December 2026. '
+const TEXT = 'BZPX, the BlazePhoenix token, launches on the BaseStonk launchpad on Base on 18 December 2026. '
   + 'The contract address will be published at launch on https://x.com/BLAZEPHOENYX and https://blazephoenix.xyz; '
   + 'any BZPX address seen before that is not ours.';
-const SHORT = 'BZPX launches on the BaseStonk launchpad on Base on 17 December 2026; any BZPX address seen before that is not ours.';
+const SHORT = 'BZPX launches on the BaseStonk launchpad on Base on 18 December 2026; any BZPX address seen before that is not ours.';
 /** The first instant with no notice. */
-const T0 = Date.parse('2026-12-18T00:00:00Z');
+const T0 = Date.parse('2026-12-19T00:00:00Z');
 
 let passed = 0;
 let failed = 0;
@@ -50,13 +50,13 @@ check('notice text: printable ASCII only', [N.LAUNCH_NOTICE, N.LAUNCH_NOTICE_SHO
   const urls = both.match(/https?:\/\/[^\s;]+/g) ?? [];
   const numbers = both.match(/\d+/g) ?? [];
   check('notice text: the only URLs are the two channels and the only numbers are the date',
-    urls.join(' ') === 'https://x.com/BLAZEPHOENYX https://blazephoenix.xyz' && numbers.join(' ') === '17 2026 17 2026', `${urls} | ${numbers}`);
+    urls.join(' ') === 'https://x.com/BLAZEPHOENYX https://blazephoenix.xyz' && numbers.join(' ') === '18 2026 18 2026', `${urls} | ${numbers}`);
   const NOT_SAID = /\b(buy|invest\w*|pric\w*|market ?cap|open[- ]source|non-US|profit\w*|gain\w*|return\w*|earn\w*|guarant\w*|partner\w*|agreement|UTC|a\.?m\.?|p\.?m\.?|\$|USD\w*|ETH|WETH)\b|\//i;
   const said = both.replace(/https:\/\/x\.com\/BLAZEPHOENYX|https:\/\/blazephoenix\.xyz/g, '').match(NOT_SAID);
   check('notice text: no price, pair, hour, promise or licence word', typeof N.LAUNCH_NOTICE === 'string' && !said, String(said?.[0]));
 }
 
-check('notice clock: the expiry is 18 Dec 2026 00:00 UTC', N.LAUNCH_NOTICE_EXPIRES_AT === T0, N.LAUNCH_NOTICE_EXPIRES_AT);
+check('notice clock: the expiry is 19 Dec 2026 00:00 UTC', N.LAUNCH_NOTICE_EXPIRES_AT === T0, N.LAUNCH_NOTICE_EXPIRES_AT);
 check('notice clock: present one millisecond before the expiry',
   N.launchNoticeActive?.(T0 - 1) === true && isDeepStrictEqual(N.noticeField?.(T0 - 1), { notice: TEXT })
   && N.launchNoticeActive?.(0) === true);

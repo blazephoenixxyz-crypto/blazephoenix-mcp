@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Launch notice: BZPX launches on the BaseStonk launchpad on Base on 18 December 2026 (was 17).
+  The notice now retires itself at 19 Dec 2026 00:00 UTC.
+
 ## 1.6.0
 
 - Launch notice, until 18 Dec 2026 00:00 UTC: "BZPX, the BlazePhoenix token, launches on the

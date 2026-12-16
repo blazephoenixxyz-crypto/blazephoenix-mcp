@@ -179,7 +179,7 @@ async function main() {
   }
 
   // The launch notice as it stands when the process starts: initialize and tools/list are answered
-  // once, from here. From 18 Dec 2026 00:00 UTC the server is built as before, with no instructions.
+  // once, from here. From 19 Dec 2026 00:00 UTC the server is built as before, with no instructions.
   const noticeAtStart = launchNoticeActive();
   const server = new McpServer({ name: 'blazephoenix', version: VERSION }, noticeAtStart ? { instructions: LAUNCH_NOTICE } : undefined);
   const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };

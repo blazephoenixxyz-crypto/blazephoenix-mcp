@@ -389,7 +389,7 @@ const LA = [
 ];
 
 // The BZPX launch notice (src/notice.ts, scripts/test-notice.mjs): the text, the expiry, and each
-// place the server says it. Goes with src/notice.ts after 18 Dec 2026.
+// place the server says it. Goes with src/notice.ts after 19 Dec 2026.
 const NT = 'src/notice.ts';
 const ATSTART = "(noticeAtStart ? ` ${LAUNCH_NOTICE_SHORT}` : '')";
 const BESIDE = 'run(() => client.deployments(), noticeField)';
@@ -397,11 +397,11 @@ const PRODUCER = 'client.deployments(), noticeField)';
 const REFUSAL = 'e instanceof BzpxRefusal ? noticeField() : {}';
 const LNM = [
   ['LN-1', NT, 'at launch on', 'soon on', 'notice text: LAUNCH_NOTICE word for word'],
-  ['LN-2', NT, '17 December 2026; any', '17 December 2026, at noon; any', 'notice text: LAUNCH_NOTICE_SHORT word for word'],
+  ['LN-2', NT, '18 December 2026; any', '18 December 2026, at noon; any', 'notice text: LAUNCH_NOTICE_SHORT word for word'],
   ['LN-3', NT, "'BZPX, the", "'BZPX — the", 'notice text: printable ASCII only'],
   ['LN-4', NT, 'https://blazephoenix.xyz;', 'https://blazephoenix.xyz/bzpx;', 'notice text: the only URLs are the two channels'],
   ['LN-5', NT, 'the BlazePhoenix token,', 'the BlazePhoenix token, priced in ETH,', 'notice text: no price, pair, hour, promise or licence word'],
-  ['LN-6', NT, 'Date.UTC(2026, 11, 18)', 'Date.UTC(2026, 11, 19)', 'notice clock: the expiry is 18 Dec 2026 00:00 UTC'],
+  ['LN-6', NT, 'Date.UTC(2026, 11, 19)', 'Date.UTC(2026, 11, 20)', 'notice clock: the expiry is 19 Dec 2026 00:00 UTC'],
   ['LN-7', NT, 'now < LAUNCH_NOTICE_EXPIRES_AT;', 'now < LAUNCH_NOTICE_EXPIRES_AT - 1;', 'notice clock: present one millisecond before the expiry'],
   ['LN-8', NT, 'now < LAUNCH_NOTICE_EXPIRES_AT;', 'now <= LAUNCH_NOTICE_EXPIRES_AT;', 'notice clock: absent at the expiry instant and after'],
   ['LN-9', NT, '{ notice: LAUNCH_NOTICE } : {});', '{ notice: LAUNCH_NOTICE } : { notice: undefined });', 'notice clock: after the expiry the key is absent'],
