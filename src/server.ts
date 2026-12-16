@@ -29,7 +29,7 @@ import { LAUNCH_NOTICE, LAUNCH_NOTICE_SHORT, launchNoticeActive, noticeField } f
 import type { Transport } from '@blazephoenix/sdk/xray';
 import { lookalike } from '@blazephoenix/sdk/find';
 
-const VERSION = '1.6.0';
+const VERSION = '1.6.2';
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'expected a 0x address (40 hex characters)');
 /** The account a swap pays or is sent from: never the zero address. The Router does not refuse it
@@ -146,7 +146,7 @@ const SOLVENCY_COMING_SOON = 'Proof-of-solvency: coming soon';
 
 function refuseBzpx(sides: Record<string, string | undefined>) {
   for (const [side, ref] of Object.entries(sides)) {
-    if (typeof ref === 'string' && ref.trim().toUpperCase() === 'BZPX') {
+    if (typeof ref === 'string' && tokenText(ref).toUpperCase() === 'BZPX') {
       throw new BzpxRefusal(`${side}: ${BZPX_COMING_SOON}`);
     }
   }
@@ -179,7 +179,7 @@ async function main() {
   }
 
   // The launch notice as it stands when the process starts: initialize and tools/list are answered
-  // once, from here. From 18 Dec 2026 00:00 UTC the server is built as before, with no instructions.
+  // once, from here. From 19 Dec 2026 00:00 UTC the server is built as before, with no instructions.
   const noticeAtStart = launchNoticeActive();
   const server = new McpServer({ name: 'blazephoenix', version: VERSION }, noticeAtStart ? { instructions: LAUNCH_NOTICE } : undefined);
   const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
@@ -433,6 +433,8 @@ async function main() {
     async (a) => run(async () => {
       const chainId = resolveChain(a.chain);
       const sources = resolveSources(a.sources);
+      // Before any index or RPC: BZPX has no published address, so no index is asked for one.
+      refuseBzpx({ query: a.query });
       // Before any RPC: the on-chain answer does not depend on a node being configured.
       if (sources === 'onchain') return onchainDiscovery({ query: a.query, chainId });
       const node = await client.rpc.client(chainId);

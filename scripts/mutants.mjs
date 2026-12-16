@@ -199,7 +199,7 @@ const TPM = [
   ['TPM-27', P, "].filter(Boolean).join(' · ')", "].filter(Boolean).join(' | ')", 'tp golden Proof of Stock: headlines'],
   ['TPM-28', S, "annotations: { ...readOnly, title: 'Third-party signals on a token' }", "annotations: { title: 'Third-party signals on a token' }", 'tp stdio tools: third_party_signals is listed'],
   ['TPM-30', P, "f(url, { signal: ctl.signal, headers: { 'user-agent': USER_AGENT }, redirect: 'error' })", "f(url, { signal: ctl.signal, redirect: 'error' } as never)", ['tp golden request: the init', 'tp stdio privacy: one request']],
-  ['TPM-31', P, "USER_AGENT = 'BlazePhoenix/1.6.0 (mcp)'", "USER_AGENT = 'BlazePhoenix/1.5.0 (mcp)'", ['tp user-agent: names BlazePhoenix', 'tp golden request: the init', 'tp stdio privacy: one request']],
+  ['TPM-31', P, "USER_AGENT = 'BlazePhoenix/1.6.2 (mcp)'", "USER_AGENT = 'BlazePhoenix/1.6.1 (mcp)'", ['tp user-agent: names BlazePhoenix', 'tp golden request: the init', 'tp stdio privacy: one request']],
   ['TPM-32', P, "headers: { 'user-agent': USER_AGENT }, redirect: 'error' })", "headers: { 'user-agent': USER_AGENT } } as never)", ['tp redirect: a provider that answers 3xx', 'tp golden request: the init', 'tp stdio privacy: one request']],
   ['TPM-33', P, 'if (b.chain !== c.chain || ', 'if (', 'tp identity chain: a listed answer'],
   ['TPM-34', P, " || typeof b.address !== 'string' || b.address.toLowerCase() !== input.address.toLowerCase()) return unavailable;", ') return unavailable;', 'tp identity address: a listed answer'],
@@ -389,7 +389,7 @@ const LA = [
 ];
 
 // The BZPX launch notice (src/notice.ts, scripts/test-notice.mjs): the text, the expiry, and each
-// place the server says it. Goes with src/notice.ts after 18 Dec 2026.
+// place the server says it. Goes with src/notice.ts after 19 Dec 2026.
 const NT = 'src/notice.ts';
 const ATSTART = "(noticeAtStart ? ` ${LAUNCH_NOTICE_SHORT}` : '')";
 const BESIDE = 'run(() => client.deployments(), noticeField)';
@@ -397,11 +397,11 @@ const PRODUCER = 'client.deployments(), noticeField)';
 const REFUSAL = 'e instanceof BzpxRefusal ? noticeField() : {}';
 const LNM = [
   ['LN-1', NT, 'at launch on', 'soon on', 'notice text: LAUNCH_NOTICE word for word'],
-  ['LN-2', NT, '17 December 2026; any', '17 December 2026, at noon; any', 'notice text: LAUNCH_NOTICE_SHORT word for word'],
+  ['LN-2', NT, '18 December 2026; any', '18 December 2026, at noon; any', 'notice text: LAUNCH_NOTICE_SHORT word for word'],
   ['LN-3', NT, "'BZPX, the", "'BZPX — the", 'notice text: printable ASCII only'],
   ['LN-4', NT, 'https://blazephoenix.xyz;', 'https://blazephoenix.xyz/bzpx;', 'notice text: the only URLs are the two channels'],
   ['LN-5', NT, 'the BlazePhoenix token,', 'the BlazePhoenix token, priced in ETH,', 'notice text: no price, pair, hour, promise or licence word'],
-  ['LN-6', NT, 'Date.UTC(2026, 11, 18)', 'Date.UTC(2026, 11, 19)', 'notice clock: the expiry is 18 Dec 2026 00:00 UTC'],
+  ['LN-6', NT, 'Date.UTC(2026, 11, 19)', 'Date.UTC(2026, 11, 20)', 'notice clock: the expiry is 19 Dec 2026 00:00 UTC'],
   ['LN-7', NT, 'now < LAUNCH_NOTICE_EXPIRES_AT;', 'now < LAUNCH_NOTICE_EXPIRES_AT - 1;', 'notice clock: present one millisecond before the expiry'],
   ['LN-8', NT, 'now < LAUNCH_NOTICE_EXPIRES_AT;', 'now <= LAUNCH_NOTICE_EXPIRES_AT;', 'notice clock: absent at the expiry instant and after'],
   ['LN-9', NT, '{ notice: LAUNCH_NOTICE } : {});', '{ notice: LAUNCH_NOTICE } : { notice: undefined });', 'notice clock: after the expiry the key is absent'],
@@ -431,6 +431,9 @@ const LNM = [
   // keyed on the code instead of the refusal: a missing amount is bad_request too
   ['LN-27', S, REFUSAL, "err.code === 'bad_request' ? noticeField() : {}", 'notice other errors: no other error carries the notice'],
   ['LN-28', S, 'notice: () => Notice = () => ({})', 'notice: () => Notice = noticeField', 'notice other answers: a tool other than get_deployments answers { ok, result } alone'],
+  // find_token asks no index for BZPX, and the ticker is judged on visible token text
+  ['LN-29', S, '      refuseBzpx({ query: a.query });\n', '', 'notice BZPX refusal: the envelope carries the notice byte for byte before the expiry'],
+  ['LN-30', S, "tokenText(ref).toUpperCase() === 'BZPX'", "ref.trim().toUpperCase() === 'BZPX'", 'notice BZPX refusal: the envelope carries the notice byte for byte before the expiry'],
 ];
 
 // The runner's own guards (scripts/test-mutants-guard.mjs). The target is this file, so every `old`

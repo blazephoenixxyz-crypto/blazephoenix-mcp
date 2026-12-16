@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.2
+
+- `find_token` refuses a BZPX query before any index or RPC call, with the same envelope and
+  launch notice as every other tool, on both `sources`. No index is asked for BZPX before launch.
+- The BZPX ticker is judged on visible token text (`tokenText`), so hidden-character variants
+  such as `BZPX` followed by U+200B, or U+2060 before `bzpx`, are refused as well.
+  Reported by Imam Budiarto.
+
+## 1.6.1
+
+- Launch notice: BZPX launches on the BaseStonk launchpad on Base on 18 December 2026 (was 17).
+  The notice now retires itself at 19 Dec 2026 00:00 UTC.
+
 ## 1.6.0
 
 - Launch notice, until 18 Dec 2026 00:00 UTC: "BZPX, the BlazePhoenix token, launches on the

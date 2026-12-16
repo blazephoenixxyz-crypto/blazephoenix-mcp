@@ -27,7 +27,7 @@ type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<stri
 export const MAX_BODY_CHARS = 2_000_000;
 
 /** The only header sent to either provider. The version is kept equal to package.json by the tests. */
-export const USER_AGENT = 'BlazePhoenix/1.6.0 (mcp)';
+export const USER_AGENT = 'BlazePhoenix/1.6.2 (mcp)';
 
 export interface ThirdPartyInput { chainId: number; address: string }
 export interface ThirdPartyOptions {

@@ -139,11 +139,11 @@ check('tp golden fixture sha256: byte-identical to the SDK and Hermes copies',
   const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8')).version;
   const server = /^const VERSION = '([^']+)';$/m.exec(readFileSync(join(here, '..', 'src', 'server.ts'), 'utf8'))?.[1];
   check('tp user-agent: names BlazePhoenix with the package version, equal to the server version',
-    raw.USER_AGENT === `BlazePhoenix/${pkg} (mcp)` && raw.USER_AGENT === 'BlazePhoenix/1.6.0 (mcp)' && server === pkg, `${raw.USER_AGENT} ${pkg} ${server}`);
+    raw.USER_AGENT === `BlazePhoenix/${pkg} (mcp)` && raw.USER_AGENT === 'BlazePhoenix/1.6.2 (mcp)' && server === pkg, `${raw.USER_AGENT} ${pkg} ${server}`);
 }
 {
   const bad = requests.find((c) => !same(Object.keys(c.init ?? {}), ['signal', 'headers', 'redirect']) || c.init.redirect !== 'error' || !(c.init.signal instanceof AbortSignal)
-    || !same(c.init.headers, { 'user-agent': 'BlazePhoenix/1.6.0 (mcp)' })
+    || !same(c.init.headers, { 'user-agent': 'BlazePhoenix/1.6.2 (mcp)' })
     || common.forbiddenRequestSubstrings.some((s) => c.url.toLowerCase().includes(s)));
   const sgLeak = requests.find((c) => c.url.startsWith(common.providers.stockguard.url) && /0x[0-9a-f]{40}/i.test(c.url));
   check('tp golden request: the init is the abort signal, the User-Agent and redirect: error only, no forbidden substring, StockGuard never sees the address',
@@ -488,7 +488,7 @@ check('tp stdio byte-identical: get_quote answers, get_quote exact too (both ok:
   const lines = logLines().slice(start);
   const urls = lines.map((l) => l.url).sort();
   const want = ['https://proofofstock.com/verify?chain=base&address=0xb200000000000000000000c2e324d24d7eecd1fb', 'https://stockguard.dev/api/board?client=blazephoenix'];
-  const leak = lines.find((l) => !same(l.initKeys, ['headers', 'redirect', 'signal']) || l.redirect !== 'error' || !same(l.headers, { 'user-agent': 'BlazePhoenix/1.6.0 (mcp)' }) || l.method !== null || l.body !== null || !l.inputIsString
+  const leak = lines.find((l) => !same(l.initKeys, ['headers', 'redirect', 'signal']) || l.redirect !== 'error' || !same(l.headers, { 'user-agent': 'BlazePhoenix/1.6.2 (mcp)' }) || l.method !== null || l.body !== null || !l.inputIsString
     || l.url.includes(KEY) || l.url.includes(String(node.address().port)) || common.forbiddenRequestSubstrings.some((s) => l.url.toLowerCase().includes(s)));
   check('tp stdio privacy: one request per provider, exact URLs, only the User-Agent header, no method or body, no RPC URL or key', same(urls, want) && !leak, JSON.stringify(leak ?? urls));
   const rh = await call('third_party_signals', { chain: 'eth', address: AAPL });
