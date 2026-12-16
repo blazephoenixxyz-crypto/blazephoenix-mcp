@@ -1,0 +1,5 @@
+# Keep the bytes the tests pin. scripts/test-scrub.mjs hashes the fixture files
+# and scripts/test-thirdparty.mjs compares a README line exactly, so a Windows
+# checkout with core.autocrlf=true otherwise fails both.
+*.json text eol=lf
+*.md text eol=lf
