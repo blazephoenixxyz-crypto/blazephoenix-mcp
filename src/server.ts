@@ -29,7 +29,7 @@ import { LAUNCH_NOTICE, LAUNCH_NOTICE_SHORT, launchNoticeActive, noticeField } f
 import type { Transport } from '@blazephoenix/sdk/xray';
 import { lookalike } from '@blazephoenix/sdk/find';
 
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'expected a 0x address (40 hex characters)');
 /** The account a swap pays or is sent from: never the zero address. The Router does not refuse it

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.1
 
 - Launch notice: BZPX launches on the BaseStonk launchpad on Base on 18 December 2026 (was 17).
   The notice now retires itself at 19 Dec 2026 00:00 UTC.
