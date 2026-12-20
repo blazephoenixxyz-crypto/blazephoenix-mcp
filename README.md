@@ -1,4 +1,6 @@
 # BlazePhoenix MCP server
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-blazephoenixxyz-crypto-blazephoenix-mcp-22f873c0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-blazephoenixxyz-crypto-blazephoenix-mcp-22f873c0)
+
 
 On-chain DEX aggregator tools for AI agents. The defining property: **every quote
 is computed by the on-chain Quoter contract** (`previewPlan`, a free `eth_call`),
